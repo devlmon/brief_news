@@ -1,0 +1,73 @@
+# Brief News
+
+## WDD 330 · Final Web Application Proposal
+
+Brief News is a quick, simple way to catch up on current events through short,
+vertical news summaries. Readers can follow links to explore stories in more
+detail.
+
+## Audience and planned features
+
+Designed for people with limited time who want an engaging way to stay informed.
+The application is planned to include:
+
+- A continuously updating feed with topic filters.
+- Favorites and a personalized feed based on saved stories.
+- News from NewsAPI and Spaceflight API, normalized for use across the app.
+- Local storage for viewed articles and favorites.
+
+Planned screens: **Feed**, **For You**, and **News of Interest**.
+
+## Modules
+
+- **News Feed:** display stories and manage feed interactions.
+- **News Search:** retrieve stories according to selected filters.
+- **News of Interest:** save and manage favorites.
+- **Personalized News:** find stories related to the reader's interests.
+- **Shared Tools:** reusable functionality for other modules.
+
+## Visual identity
+
+| Element | Specification |
+| --- | --- |
+| Primary color | `#453f78` |
+| Secondary color | `#6290c3` |
+| Neutral color | `#eff6e0` |
+| Headings | Inter |
+| Body | Inter Tight |
+| Icon concept | Newspaper with an ink pen |
+
+## Timeline
+
+- **Week 5:** finalize wireframes, set up the project structure, and test API responses.
+- **Week 6:** build the page structure and styling, then implement search, feed,
+  favorites, and personalization.
+- **Week 7:** refine the design and animations, test, and fix issues.
+
+## Challenges
+
+Balancing project deadlines with other responsibilities will be challenging.
+Personalization and favorites may require extra care when handling API data and
+memory. Effective time management will be important to complete the project on
+schedule.
+
+## Project planning
+
+[View the project plan on Trello](https://trello.com/b/3jQhW9HQ/wdd-330-final-project-team-04).
+
+## Development
+
+Requires Node.js. Install dependencies and start the local development server:
+
+```sh
+npm install
+npm run start
+```
+
+Useful checks:
+
+```sh
+npm run lint
+npm run format
+npm run build
+```
