@@ -82,16 +82,3 @@ npm run lint
 npm run format
 npm run build
 ```
-
-## NewsAPI configuration
-
-Add your NewsAPI key to the ignored `.env` file:
-
-```env
-NEWSAPI_KEY=your_newsapi_key
-```
-
-Run `npm run start` from the project root. The Vite server keeps the key
-private and proxies NewsAPI's `/everything` endpoint. The app searches for
-`news` across the previous seven days, requests all available pages, and
-combines the normalized articles into one JSON result.
