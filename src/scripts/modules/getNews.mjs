@@ -84,7 +84,15 @@ async function callNewsAPI() {
     const response = await fetch(`/api/news?${query}`, {
       headers: { Accept: "application/json" },
     });
-    const data = await response.json();
+    const responseText = await response.text();
+    let data;
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      throw new Error(
+        `NewsAPI endpoint returned an invalid response (HTTP ${response.status}).`,
+      );
+    }
 
     // If the request was unsuccessful, throw an error so the catch block can log it.
     if (!response.ok || data?.status === "error") {
@@ -94,13 +102,16 @@ async function callNewsAPI() {
           `NewsAPI request failed with HTTP ${response.status}.`,
       );
     }
+    if (!Array.isArray(data?.articles)) {
+      throw new Error("NewsAPI response did not contain an articles array.");
+    }
 
     // Return the parsed JSON data if the request was successful.
     return data;
   } catch (error) {
     // Log network or JSON parsing errors instead of building a failure result.
     console.error("Could not retrieve NewsAPI articles:", error);
-    return null;
+    return { articles: [] };
   }
 }
 
@@ -139,6 +150,6 @@ async function callSpaceflightAPI() {
   } catch (error) {
     // Log network or JSON parsing errors instead of building a failure result.
     console.error("Could not retrieve Spaceflight News API articles:", error);
-    return null;
+    return { results: [] };
   }
 }

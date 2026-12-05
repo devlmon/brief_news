@@ -33,7 +33,7 @@ export default [
     },
   },
   {
-    files: ["vite.config.mjs"],
+    files: ["server.mjs", "src/server/**/*.mjs", "vite.config.mjs"],
     languageOptions: {
       globals: globals.node,
       sourceType: "module",
