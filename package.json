@@ -6,9 +6,9 @@
     "start": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint src",
-    "format": "prettier --write \"src/**/*.{html,css,js}\" package.json vite.config.mjs eslint.config.mjs .prettierrc.json --ignore-path .gitignore",
-    "format:check": "prettier --check \"src/**/*.{html,css,js}\" package.json vite.config.mjs eslint.config.mjs .prettierrc.json --ignore-path .gitignore"
+    "lint": "eslint src src/scripts/utils.mjs src/scripts/modules/footer.mjs src/scripts/modules/header.mjs src/scripts/modules/newsCard.mjs src/scripts/modules/newsCache.mjs src/scripts/modules/getNews.mjs src/scripts/modules/main.mjs src/scripts/builders/feedBuilder.js src/scripts/builders/forYouBuilder.js src/scripts/builders/interestBuilder.js src/scripts/builders/mainBuilder.js vite.config.mjs",
+    "format": "prettier --write \"src/**/*.{html,css,js,mjs}\" package.json vite.config.mjs eslint.config.mjs .prettierrc.json --ignore-path .gitignore",
+    "format:check": "prettier --check \"src/**/*.{html,css,js,mjs}\" package.json vite.config.mjs eslint.config.mjs .prettierrc.json --ignore-path .gitignore"
   },
   "keywords": [],
   "author": "",

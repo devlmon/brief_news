@@ -26,16 +26,27 @@ Planned screens: **Feed**, **For You**, and **News of Interest**.
 - **Personalized News:** find stories related to the reader's interests.
 - **Shared Tools:** reusable functionality for other modules.
 
+## Script organization
+
+- `src/scripts/main.js` injects the shared header and footer, then calls the page builder.
+- `src/scripts/builders/mainBuilder.js` selects the builder for the current section.
+- `src/scripts/builders/feedBuilder.js` builds the feed and manages its loading behavior.
+- `src/scripts/builders/forYouBuilder.js` and `interestBuilder.js` show placeholders.
+- `src/scripts/modules/newsCache.mjs` reads and stores feed data and checks its age.
+- `src/scripts/modules/getNews.mjs` requests and combines NewsAPI's weekly pages.
+- `src/scripts/modules/main.mjs` renders the feed inside the page's main element.
+- `src/scripts/utils.mjs` contains shared formatting and safety helpers.
+
 ## Visual identity
 
-| Element | Specification |
-| --- | --- |
-| Primary color | `#453f78` |
-| Secondary color | `#6290c3` |
-| Neutral color | `#eff6e0` |
-| Headings | Inter |
-| Body | Inter Tight |
-| Icon concept | Newspaper with an ink pen |
+| Element         | Specification             |
+| --------------- | ------------------------- |
+| Primary color   | `#453f78`                 |
+| Secondary color | `#6290c3`                 |
+| Neutral color   | `#eff6e0`                 |
+| Headings        | Inter                     |
+| Body            | Inter Tight               |
+| Icon concept    | Newspaper with an ink pen |
 
 ## Timeline
 
@@ -71,3 +82,26 @@ npm run lint
 npm run format
 npm run build
 ```
+
+## NewsAPI configuration
+
+Add your NewsAPI key to the ignored `.env` file:
+
+```env
+NEWSAPI_KEY=your_newsapi_key
+```
+
+Run `npm run start` from the project root. The Vite server keeps the key
+private and proxies NewsAPI's `/everything` endpoint. The app searches for
+`news` across the previous seven days, requests all available pages, and
+combines the normalized articles into one JSON result.
+
+## Feed caching
+
+The current NewsAPI step returns the previous seven days of stories as one
+normalized JSON result. Cache reading, merging, and saving will be connected in
+a later step. For You and News of Interest do not use the API feed yet.
+
+The API endpoint is available while running `npm run start`. The production
+build is static; deploying it requires a server-side endpoint with the same
+behavior so the NewsAPI key remains private.
