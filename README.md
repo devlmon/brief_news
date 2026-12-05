@@ -95,13 +95,3 @@ Run `npm run start` from the project root. The Vite server keeps the key
 private and proxies NewsAPI's `/everything` endpoint. The app searches for
 `news` across the previous seven days, requests all available pages, and
 combines the normalized articles into one JSON result.
-
-## Feed caching
-
-The current NewsAPI step returns the previous seven days of stories as one
-normalized JSON result. Cache reading, merging, and saving will be connected in
-a later step. For You and News of Interest do not use the API feed yet.
-
-The API endpoint is available while running `npm run start`. The production
-build is static; deploying it requires a server-side endpoint with the same
-behavior so the NewsAPI key remains private.
