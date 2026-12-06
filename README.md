@@ -13,7 +13,7 @@ The application is planned to include:
 
 - A continuously updating feed with topic filters.
 - Favorites and a personalized feed based on saved stories.
-- News from NewsAPI and Spaceflight API, normalized for use across the app.
+- News from NewsData.io and Spaceflight API, normalized for use across the app.
 - Local storage for viewed articles and favorites.
 
 Planned screens: **Feed**, **For You**, and **News of Interest**.
@@ -26,16 +26,27 @@ Planned screens: **Feed**, **For You**, and **News of Interest**.
 - **Personalized News:** find stories related to the reader's interests.
 - **Shared Tools:** reusable functionality for other modules.
 
+## Script organization
+
+- `src/scripts/main.js` injects the shared header and footer, then calls the page builder.
+- `src/scripts/builders/mainBuilder.js` selects the builder for the current section.
+- `src/scripts/builders/feedBuilder.js` builds the feed and manages its loading behavior.
+- `src/scripts/builders/forYouBuilder.js` and `interestBuilder.js` show placeholders.
+- `src/scripts/modules/newsCache.mjs` reads and stores feed data and checks its age.
+- `src/scripts/modules/getNews.mjs` requests and combines NewsData.io and Spaceflight articles.
+- `src/scripts/modules/main.mjs` renders the feed inside the page's main element.
+- `src/scripts/utils.mjs` contains shared formatting and safety helpers.
+
 ## Visual identity
 
-| Element | Specification |
-| --- | --- |
-| Primary color | `#453f78` |
-| Secondary color | `#6290c3` |
-| Neutral color | `#eff6e0` |
-| Headings | Inter |
-| Body | Inter Tight |
-| Icon concept | Newspaper with an ink pen |
+| Element         | Specification             |
+| --------------- | ------------------------- |
+| Primary color   | `#453f78`                 |
+| Secondary color | `#6290c3`                 |
+| Neutral color   | `#eff6e0`                 |
+| Headings        | Inter                     |
+| Body            | Inter Tight               |
+| Icon concept    | Newspaper with an ink pen |
 
 ## Timeline
 
@@ -54,20 +65,3 @@ schedule.
 ## Project planning
 
 [View the project plan on Trello](https://trello.com/b/3jQhW9HQ/wdd-330-final-project-team-04).
-
-## Development
-
-Requires Node.js. Install dependencies and start the local development server:
-
-```sh
-npm install
-npm run start
-```
-
-Useful checks:
-
-```sh
-npm run lint
-npm run format
-npm run build
-```

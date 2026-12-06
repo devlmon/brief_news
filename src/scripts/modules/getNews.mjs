@@ -1,0 +1,129 @@
+import { formatDate } from "../utils.mjs";
+import { getArticleTags } from "./articleDeduplication.mjs";
+
+export async function getNews() {
+  // Request the server's combined list, which is already deduplicated across providers.
+  const newsData = await callNewsAPI();
+
+  // Normalize unique provider records into the shared shape used by page builders.
+  const cache = {
+    articles: newsData.results.map(normalizeArticle),
+    retrievedAt: newsData.retrievedAt ?? new Date().toISOString(),
+  };
+
+  // Return the unified cache structure for builders to render and persist.
+  return cache;
+}
+
+export function normalizeArticle(article) {
+  // Choose the first usable publication timestamp from the provider's possible fields.
+  const publishedAt =
+    article.published_at ?? article.pubDate ?? article.publishedAt ?? "";
+
+  // Read creator metadata whether a provider returns a list or a single author string.
+  const creators = article.creator ?? article.authors;
+  const author = Array.isArray(creators)
+    ? creators
+        .map((creator) =>
+          typeof creator === "string" ? creator : creator?.name,
+        )
+        .filter(Boolean)
+        .join(", ")
+    : typeof creators === "string"
+      ? creators
+      : (article.author ?? "");
+
+  // Ignore NewsData.io's paywalled placeholder while preserving useful article text.
+  const content =
+    article.content === "ONLY AVAILABLE IN PAID PLANS" ? "" : article.content;
+
+  // Resolve the source label from either provider's response structure.
+  const source =
+    typeof article.source === "string"
+      ? article.source
+      : (article.source?.name ??
+        article.source_name ??
+        article.source_id ??
+        article.news_site ??
+        "");
+
+  // Keep identity and comparison metadata so future cache updates can deduplicate stories.
+  return {
+    id: article.id ?? "",
+    provider: article.provider ?? source,
+    duplicate: article.duplicate === true,
+    author,
+    title: article.title ?? "",
+    content: content ?? "",
+    summary:
+      article.meta_description ??
+      article.description ??
+      article.summary ??
+      content ??
+      "",
+    url: article.url ?? article.link ?? "",
+    imageUrl:
+      article.media?.image_url ?? article.image_url ?? article.urlToImage ?? "",
+    source,
+    tags: getArticleTags(article),
+    publishedAt,
+    datetime: publishedAt,
+    date: formatDate(publishedAt),
+  };
+}
+
+async function callNewsAPI() {
+  try {
+    // Read the optional Render base URL used by local Vite development.
+    const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? "")
+      .trim()
+      .replace(/\/+$/, "");
+
+    // Require the deployed server URL when the page itself is running locally.
+    const isLocalPage = ["localhost", "127.0.0.1"].includes(
+      window.location.hostname,
+    );
+    if (isLocalPage && !apiBaseUrl) {
+      throw new Error(
+        "Set VITE_API_BASE_URL in the root .env file to your Render service URL.",
+      );
+    }
+
+    // Use the same-origin API in production and the configured Render URL in local development.
+    const apiUrl = new URL("/api/news", apiBaseUrl || window.location.origin);
+
+    // Request the already-combined and deduplicated server response.
+    const response = await fetch(apiUrl, {
+      headers: { Accept: "application/json" },
+    });
+    const data = await response.json();
+
+    // Surface HTTP failures returned by the server.
+    if (!response.ok) {
+      throw new Error(
+        data?.error ?? `News endpoint returned HTTP ${response.status}.`,
+      );
+    }
+
+    // Reject malformed success payloads rather than saving an empty success-shaped cache.
+    if (
+      data?.status !== "success" ||
+      !Array.isArray(data?.results) ||
+      !Array.isArray(data?.warnings)
+    ) {
+      throw new Error("News endpoint did not return valid article results.");
+    }
+
+    // Report partial provider failures while still allowing available articles to render.
+    for (const warning of data.warnings) {
+      console.warn(`[brief-news] ${warning}`);
+    }
+
+    // Return the validated combined payload for normalization.
+    return data;
+  } catch (error) {
+    // Keep request and schema failures visible to the page's existing error handling.
+    console.error("Could not retrieve deduplicated news:", error);
+    throw error;
+  }
+}
