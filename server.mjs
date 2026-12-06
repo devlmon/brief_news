@@ -1,0 +1,292 @@
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import { extname, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { deduplicateArticles } from "./src/scripts/modules/articleDeduplication.mjs";
+
+const projectDirectory = fileURLToPath(new URL(".", import.meta.url));
+const distributionDirectory = resolve(projectDirectory, "dist");
+const contentTypes = {
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+};
+const localDevelopmentOrigins = new Set([
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+]);
+const apiPaths = new Set(["/api/news"]);
+const newsDataApiKey = process.env.NEWSAPI_KEY?.trim();
+
+function sendJson(response, status, data) {
+  response.writeHead(status, {
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json; charset=utf-8",
+  });
+  response.end(JSON.stringify(data));
+}
+
+function setLocalCorsHeaders(request, response) {
+  const origin = request.headers.origin;
+  const isAllowedOrigin = localDevelopmentOrigins.has(origin);
+
+  if (isAllowedOrigin) {
+    response.setHeader("Access-Control-Allow-Origin", origin);
+    response.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    response.setHeader("Access-Control-Allow-Headers", "Accept");
+    response.setHeader("Vary", "Origin");
+  }
+
+  return isAllowedOrigin;
+}
+
+async function requestNewsData(newsDataUrl) {
+  // Ask NewsData.io for the configured US, English-language world-news results.
+  const newsDataResponse = await fetch(newsDataUrl, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(20_000),
+  });
+
+  // Parse the provider response and report malformed JSON as an upstream failure.
+  let data;
+  try {
+    data = await newsDataResponse.json();
+  } catch {
+    throw new Error("NewsData.io returned an invalid JSON response.");
+  }
+
+  // Reject unsuccessful HTTP responses and payloads without the expected schema.
+  if (
+    !newsDataResponse.ok ||
+    data?.status !== "success" ||
+    !Array.isArray(data?.results)
+  ) {
+    const providerMessage =
+      typeof data?.message === "string"
+        ? data.message
+        : `NewsData.io request failed with HTTP ${newsDataResponse.status}.`;
+    const safeMessage = providerMessage
+      .split(newsDataApiKey)
+      .join("[redacted]");
+    const error = new Error(safeMessage);
+    error.statusCode = newsDataResponse.ok ? 502 : newsDataResponse.status;
+    throw error;
+  }
+
+  // Return the validated upstream payload for the combined endpoint to process.
+  return data;
+}
+
+async function requestSpaceflight() {
+  // Limit Spaceflight results to the same rolling seven-day window as the page used before.
+  const oneWeekAgo = new Date();
+  oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+
+  // Build the provider URL with the date filter and its current page-size limit.
+  const spaceflightUrl = new URL(
+    "https://api.spaceflightnewsapi.net/v4/articles/",
+  );
+  spaceflightUrl.searchParams.set("published_at_gte", oneWeekAgo.toISOString());
+  spaceflightUrl.searchParams.set("limit", "100");
+
+  // Request and parse the Spaceflight payload with a finite timeout.
+  const response = await fetch(spaceflightUrl, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(20_000),
+  });
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("Spaceflight News API returned an invalid JSON response.");
+  }
+
+  // Reject HTTP errors and successful responses that do not contain article results.
+  if (!response.ok || !Array.isArray(data?.results)) {
+    const providerMessage =
+      data?.detail ??
+      data?.message ??
+      `Spaceflight News API request failed with HTTP ${response.status}.`;
+    throw new Error(providerMessage);
+  }
+
+  // Return the validated result list to the combined endpoint.
+  return data;
+}
+
+async function handleNews(response) {
+  // Require the server-only API key before calling NewsData.io.
+  if (!newsDataApiKey) {
+    sendJson(response, 503, {
+      error: "The NewsData.io API key is missing from the server environment.",
+    });
+    return;
+  }
+
+  const newsDataUrl = new URL("https://newsdata.io/api/2/news");
+  newsDataUrl.searchParams.set("apikey", newsDataApiKey);
+  newsDataUrl.searchParams.set("country", "us");
+  newsDataUrl.searchParams.set("language", "en");
+  newsDataUrl.searchParams.set("category", "world");
+
+  // Fetch both providers concurrently while preserving NewsData.io as the required source.
+  const [newsDataResult, spaceflightResult] = await Promise.allSettled([
+    requestNewsData(newsDataUrl),
+    requestSpaceflight(),
+  ]);
+
+  // A failed required NewsData request prevents a misleading success response.
+  if (newsDataResult.status === "rejected") {
+    const error = newsDataResult.reason;
+    const message =
+      error instanceof Error
+        ? error.message
+        : "NewsData.io could not be reached.";
+    const safeMessage = message.split(newsDataApiKey).join("[redacted]");
+    const statusCode = Number.isInteger(error?.statusCode)
+      ? error.statusCode
+      : 502;
+
+    // Log the safe message and return the upstream failure to the browser.
+    console.error(`[brief-news-server] ${safeMessage}`);
+    sendJson(response, statusCode, { error: safeMessage });
+    return;
+  }
+
+  // Preserve NewsData.io's full result metadata, including its duplicate marker.
+  const newsDataArticles = newsDataResult.value.results.map((article) => ({
+    ...article,
+    provider: "NewsData.io",
+  }));
+
+  // Add Spaceflight results when available; otherwise clearly report partial data.
+  const warnings = [];
+  let spaceflightArticles = [];
+  if (spaceflightResult.status === "fulfilled") {
+    spaceflightArticles = spaceflightResult.value.results.map((article) => ({
+      ...article,
+      provider: "Spaceflight News API",
+    }));
+  } else {
+    warnings.push(
+      "Spaceflight News API could not be reached; only NewsData.io articles are included.",
+    );
+    console.error(
+      "[brief-news-server] Spaceflight News API request failed:",
+      spaceflightResult.reason instanceof Error
+        ? spaceflightResult.reason.name
+        : "Unknown error",
+    );
+  }
+
+  // Remove flagged NewsData copies and compare both providers before returning JSON.
+  const results = deduplicateArticles([
+    ...newsDataArticles,
+    ...spaceflightArticles,
+  ]);
+
+  // Return the unique result list, partial-source warnings, and fetch timestamp.
+  sendJson(response, 200, {
+    status: "success",
+    results,
+    warnings,
+    retrievedAt: new Date().toISOString(),
+  });
+}
+
+const server = createServer(async (request, response) => {
+  let requestUrl;
+  try {
+    requestUrl = new URL(request.url ?? "/", "http://localhost");
+  } catch {
+    response.writeHead(400).end("Bad Request");
+    return;
+  }
+
+  if (apiPaths.has(requestUrl.pathname)) {
+    const isAllowedOrigin = setLocalCorsHeaders(request, response);
+
+    if (request.method === "OPTIONS") {
+      if (!isAllowedOrigin) {
+        sendJson(response, 403, { error: "Origin not allowed." });
+        return;
+      }
+
+      response.writeHead(204).end();
+      return;
+    }
+  }
+
+  if (requestUrl.pathname === "/api/news") {
+    if (request.method !== "GET") {
+      response.setHeader("Allow", "GET");
+      sendJson(response, 405, { error: "Method Not Allowed" });
+      return;
+    }
+
+    await handleNews(response);
+    return;
+  }
+
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    response.writeHead(405, { Allow: "GET, HEAD" }).end("Method Not Allowed");
+    return;
+  }
+
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(requestUrl.pathname);
+  } catch {
+    response.writeHead(400).end("Bad Request");
+    return;
+  }
+
+  const relativePath =
+    decodedPath === "/" ? "index.html" : decodedPath.replace(/^[/\\]+/, "");
+  const filePath = resolve(distributionDirectory, relativePath);
+  if (
+    filePath !== distributionDirectory &&
+    !filePath.startsWith(`${distributionDirectory}${sep}`)
+  ) {
+    response.writeHead(403).end("Forbidden");
+    return;
+  }
+
+  try {
+    const fileStats = await stat(filePath);
+    if (!fileStats.isFile()) {
+      response.writeHead(404).end("Not Found");
+      return;
+    }
+
+    const content = await readFile(filePath);
+    response.writeHead(200, {
+      "Content-Type":
+        contentTypes[extname(filePath).toLowerCase()] ??
+        "application/octet-stream",
+      "Content-Length": content.length,
+    });
+    response.end(request.method === "HEAD" ? undefined : content);
+  } catch (error) {
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
+      response.writeHead(404).end("Not Found");
+      return;
+    }
+
+    console.error("[brief-news-server] Could not serve request:", error);
+    response.writeHead(500).end("Internal Server Error");
+  }
+});
+
+const port = Number(process.env.PORT ?? 10000);
+server.listen(port, "0.0.0.0", () => {
+  console.log(`[brief-news-server] Listening on port ${port}.`);
+});
