@@ -1,3 +1,12 @@
+import {
+  getInterestNews,
+  isNewsFavorite,
+  toggleInterestNews,
+} from "./modules/interestStorage.mjs";
+
+// Track initialized containers so page navigation never adds duplicate handlers.
+const favoriteButtonContainers = new WeakSet();
+
 /** Adds the refresh handler to the feed's Load More button. */
 export function activateLoadMoreButton(mainElement, getNews, updateCachedNews) {
   // Find the controls rendered with the feed so their state can reflect the refresh.
@@ -62,10 +71,15 @@ export function buildMainHTML(mainElement, cachedNews, shouldOfferLoadMore) {
     ? cachedNews.articles
     : [];
 
+  // Read favorites once so every feed card starts with its correct pressed state.
+  const favoriteArticles = getInterestNews();
+
   // Convert every article into its card markup, then combine the cards into one string.
   // Pass only the article so map's index does not override the image option.
   const articleCards = articles
-    .map((article) => buildArticle(article))
+    .map((article) =>
+      buildArticle(article, true, isNewsFavorite(article, favoriteArticles)),
+    )
     .join("");
 
   // Include the Load More button only when shouldOfferLoadMore is true.
@@ -92,9 +106,44 @@ export function buildMainHTML(mainElement, cachedNews, shouldOfferLoadMore) {
       ${loadMoreButton}
     </section>
   `;
+
+  // Enable favorite toggling after the feed cards are inserted.
+  activateFavoriteButtons(mainElement);
 }
 
-export function buildArticle(article, showImage = true) {
+/** Adds one delegated click listener for favorite buttons in a page container. */
+export function activateFavoriteButtons(mainElement) {
+  // Avoid attaching another listener when the user navigates between page builders.
+  if (favoriteButtonContainers.has(mainElement)) return;
+  favoriteButtonContainers.add(mainElement);
+
+  // Handle clicks on each card's favorite button, including clicks on its icon.
+  mainElement.addEventListener("click", (event) => {
+    const button = event.target.closest(".like-button");
+    if (!button || !mainElement.contains(button)) return;
+
+    // Restore the article object and toggle its saved state in local storage.
+    const article = JSON.parse(button.dataset.article);
+    const isFavorite = toggleInterestNews(article);
+
+    // Keep the button's accessibility state and label synchronized with storage.
+    button.setAttribute("aria-pressed", String(isFavorite));
+    button.setAttribute(
+      "aria-label",
+      `${isFavorite ? "Remove from" : "Add to"} favorites: ${article.title || "Untitled article"}`,
+    );
+    button.querySelector(".visually-hidden").textContent = isFavorite
+      ? "Remove from favorites"
+      : "Add to favorites";
+  });
+}
+
+/** Renders one API article with its details, optional image, and favorite button. */
+export function buildArticle(
+  article,
+  showImage = true,
+  isFavoriteArticle = isNewsFavorite(article),
+) {
   // Renders one API article with a safe link and its available image.
   // Escape article text before inserting it into HTML.
   const title = escapeHtml(article.title || "Untitled article");
@@ -139,7 +188,10 @@ export function buildArticle(article, showImage = true) {
     `
     : "";
 
-  // Return the complete article card with its image, details, and Like button.
+  // Keep the article data on its favorite button so toggling works on either page.
+  const serializedArticle = escapeHtml(JSON.stringify(article));
+
+  // Return the complete article card with its details and current favorite state.
   return `
     <article class="news-card">
       ${image}
@@ -152,14 +204,14 @@ export function buildArticle(article, showImage = true) {
         <button
           class="like-button"
           type="button"
-          aria-label="Like: ${title}"
-          aria-pressed="false"
-          data-like-title="${title}"
+          aria-label="${isFavoriteArticle ? "Remove from" : "Add to"} favorites: ${title}"
+          aria-pressed="${isFavoriteArticle}"
+          data-article="${serializedArticle}"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M20.8 8.7c0 4.1-8.8 10-8.8 10s-8.8-5.9-8.8-10a4.7 4.7 0 0 1 8.8-2.3 4.7 4.7 0 0 1 8.8 2.3Z" />
           </svg>
-          <span class="visually-hidden">Like</span>
+          <span class="visually-hidden">${isFavoriteArticle ? "Remove from favorites" : "Add to favorites"}</span>
         </button>
       </div>
     </article>
