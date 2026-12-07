@@ -2,7 +2,10 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deduplicateArticles } from "./src/scripts/modules/articleDeduplication.mjs";
+import {
+  deduplicateArticles,
+  sortArticlesByPublicationDate,
+} from "./src/scripts/modules/articleDeduplication.mjs";
 
 const projectDirectory = fileURLToPath(new URL(".", import.meta.url));
 const distributionDirectory = resolve(projectDirectory, "dist");
@@ -188,10 +191,10 @@ async function handleNews(response) {
   }
 
   // Remove flagged NewsData copies and compare both providers before returning JSON.
-  const results = deduplicateArticles([
-    ...newsDataArticles,
-    ...spaceflightArticles,
-  ]);
+  // Keep one representative per duplicate group, then return both providers chronologically.
+  const results = sortArticlesByPublicationDate(
+    deduplicateArticles([...newsDataArticles, ...spaceflightArticles]),
+  );
 
   // Return the unique result list, partial-source warnings, and fetch timestamp.
   sendJson(response, 200, {

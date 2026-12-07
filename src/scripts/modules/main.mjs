@@ -1,4 +1,4 @@
-import { renderNewsCard } from "./newsCard.mjs";
+import { renderArticle as renderNewsCard } from "../builders/feedBuilder.js";
 import { escapeHtml } from "../utils.mjs";
 
 // Show an error first, or a progress message while existing stories update.
@@ -54,7 +54,7 @@ export function buildMain(mainElement, articles, options = {}) {
     options.loading,
   );
 
-  // Keep the page layout here; article markup is handled by the news-card module.
+  // Keep the page layout here; article markup is handled by the shared renderer.
   mainElement.innerHTML = `
     <section class="news-page feed-page" aria-labelledby="page-title">
       <h1 id="page-title">Feed</h1>
