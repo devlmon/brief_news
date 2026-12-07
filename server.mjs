@@ -149,6 +149,8 @@ async function handleNews(response) {
   newsDataUrl.searchParams.set("apikey", newsDataApiKey);
   newsDataUrl.searchParams.set("country", "us");
   newsDataUrl.searchParams.set("language", "en");
+  newsDataUrl.searchParams.set("image", "1");
+  newsDataUrl.searchParams.set("remove_duplicate", "1");
   newsDataUrl.searchParams.set("category", "world");
 
   // Fetch both providers concurrently while preserving NewsData.io as the required source.
