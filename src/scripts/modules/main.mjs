@@ -1,5 +1,4 @@
-import { renderArticle as renderNewsCard } from "../builders/feedBuilder.js";
-import { escapeHtml } from "../utils.mjs";
+import { buildArticle, escapeHtml } from "../utils.mjs";
 
 // Show an error first, or a progress message while existing stories update.
 function renderFeedStatus(options, hasArticles) {
@@ -60,7 +59,7 @@ export function buildMain(mainElement, articles, options = {}) {
       <h1 id="page-title">Feed</h1>
       ${status}
       <div class="news-list">
-        ${articles.map((article) => renderNewsCard(article)).join("")}
+        ${articles.map((article) => buildArticle(article)).join("")}
       </div>
       ${emptyState}
       ${retryButton}
