@@ -73,8 +73,65 @@ export function deduplicateArticles(articles) {
   return uniqueArticles;
 }
 
+// Sort articles newest-first while keeping undated and equally dated stories stable.
+export function sortArticlesByPublicationDate(articles) {
+  // Keep the original position as a tie-breaker so providers' ordering remains intact.
+  return articles
+    .map((article, index) => ({
+      article,
+      index,
+      publishedAt: getPublicationTime(article),
+    }))
+    .sort((first, second) => {
+      // Use the original order when dates are equal or unavailable.
+      if (first.publishedAt === second.publishedAt) {
+        return first.index - second.index;
+      }
+
+      // Place valid, newer publication timestamps before older or missing dates.
+      return second.publishedAt - first.publishedAt;
+    })
+    .map(({ article }) => article);
+}
+
+// Read the first valid publication timestamp supported by either provider.
+function getPublicationTime(article) {
+  // Check normalized and raw API field names without trusting malformed records.
+  const publicationDates = [
+    article?.publishedAt,
+    article?.published_at,
+    article?.pubDate,
+  ];
+
+  // Ignore missing or invalid values so another supported field can still be used.
+  for (const publicationDate of publicationDates) {
+    if (typeof publicationDate !== "string" || !publicationDate.trim()) {
+      continue;
+    }
+
+    const publicationTime = Date.parse(publicationDate);
+    if (Number.isFinite(publicationTime)) {
+      return publicationTime;
+    }
+  }
+
+  // Missing publication dates sort after every valid timestamp.
+  return Number.NEGATIVE_INFINITY;
+}
+
 // Choose the best record in a duplicate group without discarding isolated flagged articles.
 function shouldReplaceArticle(existingArticle, candidateArticle) {
+  // Prefer a record with a valid publication time over an undated duplicate.
+  const existingHasPublicationTime = Number.isFinite(
+    getPublicationTime(existingArticle),
+  );
+  const candidateHasPublicationTime = Number.isFinite(
+    getPublicationTime(candidateArticle),
+  );
+  if (existingHasPublicationTime !== candidateHasPublicationTime) {
+    return candidateHasPublicationTime;
+  }
+
   // Keep NewsData.io's unflagged representative when both copies are present.
   if (
     existingArticle.duplicate === true &&

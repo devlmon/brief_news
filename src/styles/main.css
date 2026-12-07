@@ -299,6 +299,26 @@ main {
   cursor: pointer;
 }
 
+.load-more-button--fixed {
+  position: fixed;
+  z-index: 10;
+  bottom: 1rem;
+  left: 50%;
+  margin: 0;
+  transform: translateX(-50%);
+  box-shadow: 0 0.25rem 1rem rgb(36 35 58 / 24%);
+}
+
+.feed-page.has-load-more {
+  padding-bottom: 5rem;
+}
+
+.feed-load-more-status {
+  min-height: 1.5rem;
+  margin: 0;
+  text-align: center;
+}
+
 .load-more-button:hover,
 .load-more-button:focus-visible {
   background: #332e61;

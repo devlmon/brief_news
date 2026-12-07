@@ -5,20 +5,39 @@ export async function getNews() {
   // Request the server's combined list, which is already deduplicated across providers.
   const newsData = await callNewsAPI();
 
+  // Keep the Render retrieval timestamp as the fallback publication time for undated stories.
+  const retrievedAt = newsData.retrievedAt ?? new Date().toISOString();
+
   // Normalize unique provider records into the shared shape used by page builders.
   const cache = {
-    articles: newsData.results.map(normalizeArticle),
-    retrievedAt: newsData.retrievedAt ?? new Date().toISOString(),
+    articles: newsData.results.map((article) =>
+      normalizeArticle(article, retrievedAt),
+    ),
+    retrievedAt,
   };
 
   // Return the unified cache structure for builders to render and persist.
   return cache;
 }
 
-export function normalizeArticle(article) {
-  // Choose the first usable publication timestamp from the provider's possible fields.
-  const publishedAt =
-    article.published_at ?? article.pubDate ?? article.publishedAt ?? "";
+export function normalizeArticle(
+  article,
+  retrievedAt = new Date().toISOString(),
+) {
+  // Choose the first valid publication timestamp from the provider's possible fields.
+  const providerPublishedAt = [
+    article.published_at,
+    article.pubDate,
+    article.publishedAt,
+  ].find(
+    (value) =>
+      typeof value === "string" &&
+      value.trim() &&
+      Number.isFinite(Date.parse(value)),
+  );
+
+  // Use the server retrieval time for stories that have no usable publication date.
+  const publishedAt = providerPublishedAt ?? retrievedAt;
 
   // Read creator metadata whether a provider returns a list or a single author string.
   const creators = article.creator ?? article.authors;

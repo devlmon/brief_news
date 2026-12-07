@@ -1,4 +1,7 @@
-import { deduplicateArticles } from "./articleDeduplication.mjs";
+import {
+  deduplicateArticles,
+  sortArticlesByPublicationDate,
+} from "./articleDeduplication.mjs";
 
 // Use a new key so older caches containing known duplicates are not rendered again.
 export const NEWS_CACHE_KEY = "brief-news-feed:v4";
@@ -47,8 +50,8 @@ export function updateCachedNews(newCachedNews, storage = window.localStorage) {
   const updatedCache = {
     ...previousCache,
     ...newCachedNews,
-    // Compare fresh stories with cached stories before saving the combined list.
-    articles: mergeArticles(incomingArticles, existingArticles),
+    // Keep an already-saved copy's date when a refreshed result repeats that story.
+    articles: mergeArticles(incomingArticles, existingArticles, false),
     // Record when these new articles were fetched.
     retrievedAt: new Date().toISOString(),
   };
@@ -69,7 +72,8 @@ export function mergeArticles(incoming, existing, incomingFirst = true) {
     : [...(Array.isArray(existing) ? existing : []), ...orderedIncoming];
 
   // Use the same multi-field comparison as the server to remove cross-provider copies.
-  return deduplicateArticles(orderedArticles);
+  // Sort the deduplicated merge, including cached stories, by publication date.
+  return sortNewestFirst(deduplicateArticles(orderedArticles));
 }
 
 /** Refresh when there are no cached stories or the cache is at least one day old. */
@@ -96,12 +100,5 @@ export function shouldOfferLoadMore(cache, now = Date.now()) {
 
 // Sort stories by publication time so the newest equivalent record is considered first.
 function sortNewestFirst(articles) {
-  return [...articles].sort((first, second) => {
-    const firstDate = Date.parse(first.publishedAt ?? "");
-    const secondDate = Date.parse(second.publishedAt ?? "");
-    const firstTime = Number.isNaN(firstDate) ? 0 : firstDate;
-    const secondTime = Number.isNaN(secondDate) ? 0 : secondDate;
-
-    return secondTime - firstTime;
-  });
+  return sortArticlesByPublicationDate(articles);
 }
