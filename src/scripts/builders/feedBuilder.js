@@ -1,4 +1,5 @@
 import { getNews } from "../modules/getNews.mjs";
+import { addFilter } from "../modules/filter.mjs";
 import {
   howOldAreTheNews,
   getNewsCache,
@@ -39,6 +40,8 @@ export async function feedBuilder(mainElement) {
   }
   // Build the feed section of the page using the cached news and the "Load More" flag.
   buildMainHTML(mainElement, cachedNews, shouldOfferLoadMore);
+  // Add filters to the feed section of the page.
+  addFilter(mainElement, cachedNews);
 
   if (shouldOfferLoadMore) {
     activateLoadMoreButton(mainElement, getNews, updateCachedNews);
