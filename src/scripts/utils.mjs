@@ -165,15 +165,3 @@ export function buildArticle(article, showImage = true) {
     </article>
   `;
 }
-
-/** Returns the first non-empty string, or an empty string if none exists. */
-export function firstAvailableText(...values) {
-  return (
-    values.find((value) => typeof value === "string" && value.trim()) ?? ""
-  );
-}
-
-/** Converts thrown errors and other thrown values into readable text. */
-export function getErrorMessage(error) {
-  return error instanceof Error ? error.message : String(error);
-}
