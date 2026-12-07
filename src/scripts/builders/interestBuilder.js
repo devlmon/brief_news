@@ -4,8 +4,8 @@ import {
 } from "../modules/interestStorage.mjs";
 import { activateFavoriteButtons, buildArticle } from "../utils.mjs";
 
-/** Builds the News of Interest page from the articles saved as favorites. */
 export function interestBuilder(mainElement) {
+  // Builds the News of Interest page from the articles saved as favorites.
   // Read the complete saved articles before deciding which page state to show.
   const favoriteArticles = getInterestNews();
 
@@ -20,7 +20,7 @@ export function interestBuilder(mainElement) {
     return;
   }
 
-  // Render each favorite without an image and preserve its saved button state.
+  // Build each favorite without an image.
   const articleCards = favoriteArticles
     .map((article) =>
       buildArticle(article, false, isNewsFavorite(article, favoriteArticles)),
