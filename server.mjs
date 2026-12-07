@@ -1,12 +1,17 @@
+//--------------------------- Imports ----------------
+// Load HTTP, filesystem, and article organization utilities.
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   deduplicateArticles,
-  sortArticlesByPublicationDate,
-} from "./src/scripts/modules/articleDeduplication.mjs";
+  normalizeArticle,
+  sortArticlesByRetrievalDate,
+} from "./src/scripts/modules/articleOrganization.mjs";
 
+//--------------------------- Global configuration ----------------
+// Define static paths, content types, allowed CORS origins, and the private NewsData.io key.
 const projectDirectory = fileURLToPath(new URL(".", import.meta.url));
 const distributionDirectory = resolve(projectDirectory, "dist");
 const contentTypes = {
@@ -29,6 +34,8 @@ const localDevelopmentOrigins = new Set([
 const apiPaths = new Set(["/api/news"]);
 const newsDataApiKey = process.env.NEWSAPI_KEY?.trim();
 
+//--------------------------- JSON responses and CORS ----------------
+// Standardize JSON responses and allow CORS only for local development.
 function sendJson(response, status, data) {
   response.writeHead(status, {
     "Cache-Control": "no-store",
@@ -51,6 +58,8 @@ function setLocalCorsHeaders(request, response) {
   return isAllowedOrigin;
 }
 
+//--------------------------- API requests ----------------
+// Request and validate provider responses, recording when the server receives them.
 async function requestNewsData(newsDataUrl) {
   // Ask NewsData.io for the configured US, English-language world-news results.
   const newsDataResponse = await fetch(newsDataUrl, {
@@ -84,8 +93,8 @@ async function requestNewsData(newsDataUrl) {
     throw error;
   }
 
-  // Return the validated upstream payload for the combined endpoint to process.
-  return data;
+  // Stamp the response when the server has received and validated its articles.
+  return { ...data, retrievedAt: new Date().toISOString() };
 }
 
 async function requestSpaceflight() {
@@ -121,10 +130,12 @@ async function requestSpaceflight() {
     throw new Error(providerMessage);
   }
 
-  // Return the validated result list to the combined endpoint.
-  return data;
+  // Stamp the response when the server has received and validated its articles.
+  return { ...data, retrievedAt: new Date().toISOString() };
 }
 
+//--------------------------- Article aggregation ----------------
+// Fetch both providers, normalize and deduplicate articles, then respond to /api/news.
 async function handleNews(response) {
   // Require the server-only API key before calling NewsData.io.
   if (!newsDataApiKey) {
@@ -164,20 +175,24 @@ async function handleNews(response) {
     return;
   }
 
-  // Preserve NewsData.io's full result metadata, including its duplicate marker.
-  const newsDataArticles = newsDataResult.value.results.map((article) => ({
-    ...article,
-    provider: "NewsData.io",
-  }));
+  // Convert NewsData.io records to the shared article shape and keep publication
+  // time distinct from the time this server received the provider response.
+  const newsDataArticles = newsDataResult.value.results.map((article) =>
+    normalizeArticle(article, "NewsData.io", newsDataResult.value.retrievedAt),
+  );
 
   // Add Spaceflight results when available; otherwise clearly report partial data.
   const warnings = [];
   let spaceflightArticles = [];
   if (spaceflightResult.status === "fulfilled") {
-    spaceflightArticles = spaceflightResult.value.results.map((article) => ({
-      ...article,
-      provider: "Spaceflight News API",
-    }));
+    // Normalize Spaceflight records into the same shape as NewsData.io records.
+    spaceflightArticles = spaceflightResult.value.results.map((article) =>
+      normalizeArticle(
+        article,
+        "Spaceflight News API",
+        spaceflightResult.value.retrievedAt,
+      ),
+    );
   } else {
     warnings.push(
       "Spaceflight News API could not be reached; only NewsData.io articles are included.",
@@ -190,9 +205,8 @@ async function handleNews(response) {
     );
   }
 
-  // Remove flagged NewsData copies and compare both providers before returning JSON.
-  // Keep one representative per duplicate group, then return both providers chronologically.
-  const results = sortArticlesByPublicationDate(
+  // Deduplicate both normalized lists, then put the most recently received first.
+  const results = sortArticlesByRetrievalDate(
     deduplicateArticles([...newsDataArticles, ...spaceflightArticles]),
   );
 
@@ -205,6 +219,8 @@ async function handleNews(response) {
   });
 }
 
+//--------------------------- HTTP routing ----------------
+// Route API requests or serve static files from dist with path validation.
 const server = createServer(async (request, response) => {
   let requestUrl;
   try {
@@ -289,6 +305,8 @@ const server = createServer(async (request, response) => {
   }
 });
 
+//--------------------------- Server startup ----------------
+// Listen on the configured port or port 10000 by default.
 const port = Number(process.env.PORT ?? 10000);
 server.listen(port, "0.0.0.0", () => {
   console.log(`[brief-news-server] Listening on port ${port}.`);

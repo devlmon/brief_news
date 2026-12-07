@@ -1,7 +1,7 @@
 import {
   deduplicateArticles,
-  sortArticlesByPublicationDate,
-} from "./articleDeduplication.mjs";
+  sortArticlesByRetrievalDate,
+} from "./articleOrganization.mjs";
 
 // Use a new key so older caches containing known duplicates are not rendered again.
 export const NEWS_CACHE_KEY = "brief-news-feed:v4";
@@ -39,21 +39,16 @@ export function getNewsCache(storage = window.localStorage) {
 export function updateCachedNews(newCachedNews, storage = window.localStorage) {
   // Merges new news into the saved cache and updates its retrieval time.
   const previousCache = getNewsCache(storage);
-  const incomingArticles = Array.isArray(newCachedNews?.articles)
-    ? newCachedNews.articles
-    : [];
-  const existingArticles = Array.isArray(previousCache?.articles)
-    ? previousCache.articles
-    : [];
+  const incomingArticles = newCachedNews.articles;
+  const existingArticles = previousCache.articles;
 
   // Keep old fields, then let incoming fields replace matching values.
   const updatedCache = {
     ...previousCache,
     ...newCachedNews,
-    // Keep an already-saved copy's date when a refreshed result repeats that story.
     articles: mergeArticles(incomingArticles, existingArticles, false),
-    // Record when these new articles were fetched.
-    retrievedAt: new Date().toISOString(),
+    // Keep the server's retrieval time as the cache freshness reference.
+    retrievedAt: newCachedNews.retrievedAt,
   };
 
   // Save the updated news.
@@ -61,8 +56,8 @@ export function updateCachedNews(newCachedNews, storage = window.localStorage) {
 }
 
 export function mergeArticles(incoming, existing, incomingFirst = true) {
-  // Sort newly fetched articles so the newest copy is preferred in a duplicate group.
-  const orderedIncoming = sortNewestFirst(
+  // Sort incoming articles by retrieval time before resolving duplicates.
+  const orderedIncoming = sortByRetrievalDate(
     Array.isArray(incoming) ? incoming : [],
   );
 
@@ -72,8 +67,8 @@ export function mergeArticles(incoming, existing, incomingFirst = true) {
     : [...(Array.isArray(existing) ? existing : []), ...orderedIncoming];
 
   // Use the same multi-field comparison as the server to remove cross-provider copies.
-  // Sort the deduplicated merge, including cached stories, by publication date.
-  return sortNewestFirst(deduplicateArticles(orderedArticles));
+  // Keep the entire merged cache ordered by retrieval time, newest first.
+  return sortByRetrievalDate(deduplicateArticles(orderedArticles));
 }
 
 /** Refresh when there are no cached stories or the cache is at least one day old. */
@@ -98,7 +93,7 @@ export function shouldOfferLoadMore(cache, now = Date.now()) {
   );
 }
 
-// Sort stories by publication time so the newest equivalent record is considered first.
-function sortNewestFirst(articles) {
-  return sortArticlesByPublicationDate(articles);
+// Sort stories from the most recently retrieved to the oldest.
+function sortByRetrievalDate(articles) {
+  return sortArticlesByRetrievalDate(articles);
 }

@@ -56,7 +56,7 @@ export function formatDate(value) {
   }).format(new Date(value));
 }
 
-export function mainHTML(mainElement, cachedNews, shouldOfferLoadMore) {
+export function buildMainHTML(mainElement, cachedNews, shouldOfferLoadMore) {
   // Use cached articles only when the cache contains a valid article array.
   const articles = Array.isArray(cachedNews?.articles)
     ? cachedNews.articles
