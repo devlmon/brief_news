@@ -34,8 +34,7 @@ Planned screens: **Feed**, **For You**, and **News of Interest**.
 - `src/scripts/builders/forYouBuilder.js` and `interestBuilder.js` show placeholders.
 - `src/scripts/modules/newsCache.mjs` reads and stores feed data and checks its age.
 - `src/scripts/modules/getNews.mjs` requests and combines NewsData.io and Spaceflight articles.
-- `src/scripts/modules/main.mjs` renders the feed inside the page's main element.
-- `src/scripts/utils.mjs` contains shared formatting and safety helpers.
+- `src/scripts/utils.mjs` renders feed articles and provides shared formatting and safety helpers.
 
 ## Visual identity
 
