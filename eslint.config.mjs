@@ -19,7 +19,6 @@ export default [
       "src/scripts/modules/filter.mjs",
       "src/scripts/modules/getNews.mjs",
       "src/scripts/modules/header.mjs",
-      "src/scripts/modules/main.mjs",
       "src/scripts/modules/newsCache.mjs",
       "src/scripts/builders/feedBuilder.js",
       "src/scripts/builders/forYouBuilder.js",
