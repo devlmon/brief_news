@@ -40,6 +40,76 @@ const ignoredWords = new Set([
   "with",
 ]);
 
+// Convert either provider's article schema into one stable server response shape.
+export function normalizeArticle(article, provider, retrievedAt) {
+  // Read author data from either provider and reduce it to a display-ready string.
+  const creators = article.creator ?? article.authors ?? article.author ?? "";
+  const author = Array.isArray(creators)
+    ? creators
+        .map((creator) =>
+          typeof creator === "string" ? creator : creator?.name,
+        )
+        .filter(Boolean)
+        .join(", ")
+    : typeof creators === "string"
+      ? creators
+      : "";
+
+  // Resolve images, source labels, and article text from either provider schema.
+  const imageUrl =
+    article.imageUrl ??
+    article.image_url ??
+    article.media?.image_url ??
+    article.urlToImage ??
+    "";
+  const sourceLabel =
+    (typeof article.source === "string"
+      ? article.source
+      : (article.source?.name ??
+        article.source_name ??
+        article.source_id ??
+        article.news_site)) ?? provider;
+  const source = sourceLabel || provider;
+  const content =
+    article.content === "ONLY AVAILABLE IN PAID PLANS"
+      ? ""
+      : (article.content ?? "");
+
+  // Keep only valid publication dates; retrieval time remains a separate field.
+  const publishedAt = [
+    article.publishedAt,
+    article.published_at,
+    article.pubDate,
+  ].find(
+    (value) =>
+      typeof value === "string" &&
+      value.trim() &&
+      Number.isFinite(Date.parse(value)),
+  );
+
+  // Return common field names while retaining duplicate and provider identity.
+  return {
+    id: article.id ?? "",
+    provider,
+    duplicate: article.duplicate === true,
+    author,
+    title: article.title ?? "",
+    content,
+    summary:
+      article.meta_description ??
+      article.description ??
+      article.summary ??
+      article.ai?.summary ??
+      content,
+    url: article.url ?? article.link ?? "",
+    image_url: imageUrl,
+    source,
+    tags: getArticleTags(article),
+    publishedAt: publishedAt ?? null,
+    retrievedAt,
+  };
+}
+
 // Return one copy of each story while preferring the record with richer details.
 export function deduplicateArticles(articles) {
   // Keep the accepted articles in a list so their display order remains stable.
@@ -94,6 +164,36 @@ export function sortArticlesByPublicationDate(articles) {
     .map(({ article }) => article);
 }
 
+// Order articles by when the server received them, newest first and stably on ties.
+export function sortArticlesByRetrievalDate(articles) {
+  // Preserve original order when timestamps tie or are absent.
+  return articles
+    .map((article, index) => ({
+      article,
+      index,
+      retrievedAt: getRetrievalTime(article),
+    }))
+    .sort((first, second) => {
+      if (first.retrievedAt === second.retrievedAt) {
+        return first.index - second.index;
+      }
+
+      return second.retrievedAt - first.retrievedAt;
+    })
+    .map(({ article }) => article);
+}
+
+// Treat invalid or missing retrieval timestamps as older than valid timestamps.
+function getRetrievalTime(article) {
+  return getValidRetrievalTime(article) ?? Number.NEGATIVE_INFINITY;
+}
+
+// Return a valid retrieval timestamp or null when the article has none.
+function getValidRetrievalTime(article) {
+  const retrievedAt = Date.parse(article?.retrievedAt ?? "");
+  return Number.isFinite(retrievedAt) ? retrievedAt : null;
+}
+
 // Read the first valid publication timestamp supported by either provider.
 function getPublicationTime(article) {
   // Check normalized and raw API field names without trusting malformed records.
@@ -121,6 +221,25 @@ function getPublicationTime(article) {
 
 // Choose the best record in a duplicate group without discarding isolated flagged articles.
 function shouldReplaceArticle(existingArticle, candidateArticle) {
+  // Prefer the record retrieved first whenever both timestamps are comparable.
+  const existingRetrievedAt = getValidRetrievalTime(existingArticle);
+  const candidateRetrievedAt = getValidRetrievalTime(candidateArticle);
+  if (
+    existingRetrievedAt !== null &&
+    candidateRetrievedAt !== null &&
+    existingRetrievedAt !== candidateRetrievedAt
+  ) {
+    return candidateRetrievedAt < existingRetrievedAt;
+  }
+
+  // Prefer a timestamped record when only one duplicate has a valid retrieval time.
+  if (existingRetrievedAt === null && candidateRetrievedAt !== null) {
+    return true;
+  }
+  if (existingRetrievedAt !== null && candidateRetrievedAt === null) {
+    return false;
+  }
+
   // Prefer a record with a valid publication time over an undated duplicate.
   const existingHasPublicationTime = Number.isFinite(
     getPublicationTime(existingArticle),

@@ -1,18 +1,16 @@
 import { formatDate } from "../utils.mjs";
-import { getArticleTags } from "./articleDeduplication.mjs";
+import { getArticleTags } from "./articleOrganization.mjs";
 
 export async function getNews() {
   // Request the server's combined list, which is already deduplicated across providers.
   const newsData = await callNewsAPI();
 
-  // Keep the Render retrieval timestamp as the fallback publication time for undated stories.
-  const retrievedAt = newsData.retrievedAt ?? new Date().toISOString();
+  // Keep the server timestamp as the cache freshness reference.
+  const retrievedAt = newsData.retrievedAt;
 
   // Normalize unique provider records into the shared shape used by page builders.
   const cache = {
-    articles: newsData.results.map((article) =>
-      normalizeArticle(article, retrievedAt),
-    ),
+    articles: newsData.results.map((article) => normalizeArticle(article)),
     retrievedAt,
   };
 
@@ -20,10 +18,7 @@ export async function getNews() {
   return cache;
 }
 
-export function normalizeArticle(
-  article,
-  retrievedAt = new Date().toISOString(),
-) {
+export function normalizeArticle(article) {
   // Choose the first valid publication timestamp from the provider's possible fields.
   const providerPublishedAt = [
     article.published_at,
@@ -36,8 +31,8 @@ export function normalizeArticle(
       Number.isFinite(Date.parse(value)),
   );
 
-  // Use the server retrieval time for stories that have no usable publication date.
-  const publishedAt = providerPublishedAt ?? retrievedAt;
+  // Use each article's server retrieval time only when its publication date is missing.
+  const publishedAt = providerPublishedAt ?? article.retrievedAt ?? "";
 
   // Read creator metadata whether a provider returns a list or a single author string.
   const creators = article.creator ?? article.authors;
@@ -86,6 +81,7 @@ export function normalizeArticle(
     source,
     tags: getArticleTags(article),
     publishedAt,
+    retrievedAt: article.retrievedAt ?? "",
     datetime: publishedAt,
     date: formatDate(publishedAt),
   };
@@ -128,9 +124,13 @@ async function callNewsAPI() {
     if (
       data?.status !== "success" ||
       !Array.isArray(data?.results) ||
-      !Array.isArray(data?.warnings)
+      !Array.isArray(data?.warnings) ||
+      typeof data?.retrievedAt !== "string" ||
+      !Number.isFinite(Date.parse(data.retrievedAt))
     ) {
-      throw new Error("News endpoint did not return valid article results.");
+      throw new Error(
+        "News endpoint did not return valid article results and retrieval time.",
+      );
     }
 
     // Report partial provider failures while still allowing available articles to render.

@@ -5,7 +5,7 @@ import {
   saveNewsCache,
   updateCachedNews,
 } from "../modules/newsCache.mjs";
-import { activateLoadMoreButton, mainHTML } from "../utils.mjs";
+import { activateLoadMoreButton, buildMainHTML } from "../utils.mjs";
 
 export async function feedBuilder(mainElement) {
   // Here is building the feed section of the page. It will use cached news if available,
@@ -38,7 +38,7 @@ export async function feedBuilder(mainElement) {
     }
   }
   // Build the feed section of the page using the cached news and the "Load More" flag.
-  mainHTML(mainElement, cachedNews, shouldOfferLoadMore);
+  buildMainHTML(mainElement, cachedNews, shouldOfferLoadMore);
 
   if (shouldOfferLoadMore) {
     activateLoadMoreButton(mainElement, getNews, updateCachedNews);
