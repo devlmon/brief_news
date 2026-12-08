@@ -18,6 +18,7 @@ import {
 
 // Track containers that already listen for favorite changes within this builder.
 const personalizedFavoriteContainers = new WeakSet();
+const MAX_ARTICLES_PER_SOURCE = 10;
 
 /** Normalizes a category or media-outlet label for automatic matching. */
 function normalizePersonalLabel(value) {
@@ -113,7 +114,8 @@ export async function forYouBuilder(mainElement) {
     ? cachedNews.articles
     : [];
 
-  // Match category OR media outlet, like independent filter groups in Feed.
+  // Match by category or source, then cap each source while preserving feed order.
+  const articleCountsBySource = new Map();
   const personalizedArticles = articles.filter((article) => {
     const articleCategories = getPersonalizedCategories(article);
     const categoryMatches = [...articleCategories].some((category) =>
@@ -122,7 +124,18 @@ export async function forYouBuilder(mainElement) {
     const sourceMatches = favoriteSources.has(getPersonalizedSource(article));
 
     // OR semantics let a preferred media outlet or subject personalize For You.
-    return categoryMatches || sourceMatches;
+    if (!categoryMatches && !sourceMatches) return false;
+
+    // Group unlabeled stories by provider so missing source names cannot bypass the cap.
+    const sourceKey =
+      getPersonalizedSource(article) ||
+      normalizePersonalLabel(article.provider) ||
+      "unknown";
+    const sourceCount = articleCountsBySource.get(sourceKey) ?? 0;
+    if (sourceCount >= MAX_ARTICLES_PER_SOURCE) return false;
+
+    articleCountsBySource.set(sourceKey, sourceCount + 1);
+    return true;
   });
 
   // Build cards with images and the current favorite state for each matching story.
