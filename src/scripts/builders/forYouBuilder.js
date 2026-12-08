@@ -19,7 +19,40 @@ import {
 // Track containers that already listen for favorite changes within this builder.
 const personalizedFavoriteContainers = new WeakSet();
 
-/** Builds the personalized For You news page from the user's favorite categories. */
+/** Normalizes a category or media-outlet label for automatic matching. */
+function normalizePersonalLabel(value) {
+  // Ignore missing values and normalize casing and punctuation consistently.
+  if (typeof value !== "string") return "";
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Reads explicit category labels exactly as the Feed filter represents them. */
+function getPersonalizedCategories(article) {
+  // The API request returns only world news, so this category cannot personalize results.
+  return new Set(
+    getArticleTags(article)
+      .map(normalizePersonalLabel)
+      .filter((category) => category && category !== "world"),
+  );
+}
+
+/** Reads the media-outlet label used by the Feed source filter. */
+function getPersonalizedSource(article) {
+  // Provider names are fallbacks, not media outlets, when source metadata is missing.
+  const provider = normalizePersonalLabel(article.provider);
+  return (
+    [article.source, article.source_name, article.source_id, article.news_site]
+      .map(normalizePersonalLabel)
+      .find((source) => source && source !== provider) || ""
+  );
+}
+
+/** Builds For You from automatic category and media-outlet matches. */
 export async function forYouBuilder(mainElement) {
   // Read favorites before fetching or rendering news because they define this page.
   const favoriteArticles = getInterestNews();
@@ -37,9 +70,16 @@ export async function forYouBuilder(mainElement) {
     return;
   }
 
-  // Collect every normalized category found in the user's favorite stories.
+  // Collect category and media-outlet labels from every saved favorite.
   const favoriteCategories = new Set(
-    favoriteArticles.flatMap((article) => getArticleTags(article)),
+    favoriteArticles.flatMap((article) => [
+      ...getPersonalizedCategories(article),
+    ]),
+  );
+  const favoriteSources = new Set(
+    favoriteArticles
+      .map((article) => getPersonalizedSource(article))
+      .filter(Boolean),
   );
 
   // Get the same shared feed cache used by the regular Feed page.
@@ -73,12 +113,16 @@ export async function forYouBuilder(mainElement) {
     ? cachedNews.articles
     : [];
 
-  // Include an article only when at least one of its categories matches favorites.
+  // Match category OR media outlet, like independent filter groups in Feed.
   const personalizedArticles = articles.filter((article) => {
-    const articleCategories = getArticleTags(article);
-    return articleCategories.some((category) =>
+    const articleCategories = getPersonalizedCategories(article);
+    const categoryMatches = [...articleCategories].some((category) =>
       favoriteCategories.has(category),
     );
+    const sourceMatches = favoriteSources.has(getPersonalizedSource(article));
+
+    // OR semantics let a preferred media outlet or subject personalize For You.
+    return categoryMatches || sourceMatches;
   });
 
   // Build cards with images and the current favorite state for each matching story.
