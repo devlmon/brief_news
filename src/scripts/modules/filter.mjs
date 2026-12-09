@@ -14,8 +14,11 @@ function getArticleFilterData(article) {
 
   // Use the same source, date, and category fields displayed by each article card.
   return {
+    // Keep an explicit fallback so every article can be compared consistently.
     source: article.source || article.provider || "Unknown source",
+    // The cache may already have a formatted date, otherwise format its timestamp.
     date: article.date || formatDate(publishedAt),
+    // Tags are an array because an article can belong to multiple categories.
     category: getArticleTags(article),
   };
 }
@@ -24,12 +27,15 @@ function getFilterOptions(articles, key) {
   // Convert category arrays into individual options while keeping scalar values intact.
   const values = articles.flatMap((article) => {
     const value = getArticleFilterData(article)[key];
+    // Flatten category arrays; wrap one source/date string so all options are collected.
     return Array.isArray(value) ? value : value ? [value] : [];
   });
 
   // Deduplicate labels and put dates newest-first; other values are alphabetical.
+  // Set removes repeated choices before sorting them for the dialog.
   return [...new Set(values)].sort((first, second) => {
     if (key === "date") {
+      // Parse displayable dates into numbers so newer dates sort before older dates.
       return Date.parse(second) - Date.parse(first);
     }
 
@@ -40,6 +46,7 @@ function getFilterOptions(articles, key) {
 function createFilterGroup(group, articles) {
   // A fieldset gives each filter group an accessible label and independent options.
   const fieldset = document.createElement("fieldset");
+  // The key links this visible group to article data and its checkboxes.
   fieldset.className = "news-filter-group";
   fieldset.dataset.filterGroup = group.key;
 
@@ -68,6 +75,7 @@ function createFilterGroup(group, articles) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.value = option;
+    // Store the group key so selected values can be gathered by category.
     checkbox.dataset.filterGroup = group.key;
 
     const text = document.createElement("span");
@@ -87,6 +95,7 @@ function getSelectedFilters(dialog) {
     filterGroups.map(({ key }) => [
       key,
       new Set(
+        // Find checked inputs only in this group, then keep their option values.
         [
           ...dialog.querySelectorAll(
             `input[data-filter-group="${key}"]:checked`,
@@ -101,15 +110,18 @@ function matchesFilters(articleData, selectedFilters) {
   // A selected source/date/category must match, while multiple selections in one group are alternatives.
   for (const { key } of filterGroups) {
     const selected = selectedFilters.get(key);
+    // With no selection in a group, that group does not limit the results.
     if (selected.size === 0) continue;
 
     // Articles can belong to multiple categories, so any selected category is a match.
     const articleValues = Array.isArray(articleData[key])
       ? articleData[key]
       : [articleData[key]];
+    // If this article matches no selected value for this group, reject it.
     if (!articleValues.some((value) => selected.has(value))) return false;
   }
 
+  // Passing every group means the article satisfies all active filter groups.
   return true;
 }
 
@@ -123,6 +135,7 @@ export function addFilter(mainElement, cachedNews) {
     ...mainElement.querySelectorAll(".news-list .news-card"),
   ];
 
+  // Build controls with DOM methods so labels and accessible attributes stay explicit.
   const openButton = document.createElement("button");
   openButton.className = "news-filter-button";
   openButton.type = "button";
@@ -155,6 +168,7 @@ export function addFilter(mainElement, cachedNews) {
 
   const groups = document.createElement("div");
   groups.className = "news-filter-groups";
+  // Generate one checkbox group for each supported kind of article metadata.
   for (const group of filterGroups) {
     groups.append(createFilterGroup(group, articles));
   }
@@ -168,12 +182,14 @@ export function addFilter(mainElement, cachedNews) {
   clearButton.textContent = "Clear filters";
 
   actions.append(clearButton);
+  // Put the completed dialog together before adding it to the page.
   dialog.append(closeButton, heading, groups, actions);
   mainElement.append(openButton, dialog);
 
   const applyFilters = () => {
     const selectedFilters = getSelectedFilters(dialog);
     // Pair each card with its cached article and hide non-matching cards in place.
+    // The shared index is valid because cards were rendered in cache order.
     articleCards.forEach((card, index) => {
       const articleData = getArticleFilterData(articles[index] ?? {});
       card.classList.toggle(
@@ -184,6 +200,7 @@ export function addFilter(mainElement, cachedNews) {
   };
 
   // The native dialog supports keyboard dismissal; clicking its backdrop also closes it.
+  // showModal() makes the dialog modal, while close() restores the page behind it.
   openButton.addEventListener("click", () => dialog.showModal());
   closeButton.addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (event) => {

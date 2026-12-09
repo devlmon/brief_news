@@ -43,13 +43,18 @@ const ignoredWords = new Set([
 // Convert either provider's article schema into one stable server response shape.
 export function normalizeArticle(article, provider, retrievedAt) {
   // Read author data from either provider and reduce it to a display-ready string.
+  // Nullish coalescing keeps valid empty or false-like API values distinct from missing fields.
   const creators = article.creator ?? article.authors ?? article.author ?? "";
+  // Provider APIs may describe one author as text or many authors as strings/objects.
   const author = Array.isArray(creators)
     ? creators
+        // Keep string names and read the name property from author objects.
         .map((creator) =>
           typeof creator === "string" ? creator : creator?.name,
         )
+        // Remove missing names so the final list has no blank entries.
         .filter(Boolean)
+        // Present multiple author names as one readable string.
         .join(", ")
     : typeof creators === "string"
       ? creators
@@ -62,6 +67,7 @@ export function normalizeArticle(article, provider, retrievedAt) {
     article.media?.image_url ??
     article.urlToImage ??
     "";
+  // Some providers return a source name as text; others return it in an object.
   const sourceLabel =
     (typeof article.source === "string"
       ? article.source
@@ -81,6 +87,7 @@ export function normalizeArticle(article, provider, retrievedAt) {
     article.published_at,
     article.pubDate,
   ].find(
+    // Ignore non-strings, whitespace-only values, and dates JavaScript cannot parse.
     (value) =>
       typeof value === "string" &&
       value.trim() &&
@@ -135,6 +142,7 @@ export function deduplicateArticles(articles) {
 
     // Prefer an unflagged record, then use detail quality to choose between equivalent copies.
     if (shouldReplaceArticle(uniqueArticles[duplicateIndex], article)) {
+      // Replace in place so the duplicate keeps its position in the result list.
       uniqueArticles[duplicateIndex] = article;
     }
   }
@@ -143,30 +151,10 @@ export function deduplicateArticles(articles) {
   return uniqueArticles;
 }
 
-// Sort articles newest-first while keeping undated and equally dated stories stable.
-export function sortArticlesByPublicationDate(articles) {
-  // Keep the original position as a tie-breaker so providers' ordering remains intact.
-  return articles
-    .map((article, index) => ({
-      article,
-      index,
-      publishedAt: getPublicationTime(article),
-    }))
-    .sort((first, second) => {
-      // Use the original order when dates are equal or unavailable.
-      if (first.publishedAt === second.publishedAt) {
-        return first.index - second.index;
-      }
-
-      // Place valid, newer publication timestamps before older or missing dates.
-      return second.publishedAt - first.publishedAt;
-    })
-    .map(({ article }) => article);
-}
-
 // Order articles by when the server received them, newest first and stably on ties.
 export function sortArticlesByRetrievalDate(articles) {
-  // Preserve original order when timestamps tie or are absent.
+  // Map adds sortable timestamps and original positions, then the final map returns the articles only.
+  // Keep original order when retrieval timestamps tie or are absent.
   return articles
     .map((article, index) => ({
       article,
@@ -178,6 +166,7 @@ export function sortArticlesByRetrievalDate(articles) {
         return first.index - second.index;
       }
 
+      // Subtracting in this order sorts newest retrieval timestamps first.
       return second.retrievedAt - first.retrievedAt;
     })
     .map(({ article }) => article);
@@ -190,7 +179,9 @@ function getRetrievalTime(article) {
 
 // Return a valid retrieval timestamp or null when the article has none.
 function getValidRetrievalTime(article) {
+  // Date.parse returns NaN when the field is empty or not a recognized date.
   const retrievedAt = Date.parse(article?.retrievedAt ?? "");
+  // Use null for invalid dates so callers can distinguish them from timestamp zero.
   return Number.isFinite(retrievedAt) ? retrievedAt : null;
 }
 
@@ -224,6 +215,7 @@ function shouldReplaceArticle(existingArticle, candidateArticle) {
   // Prefer the record retrieved first whenever both timestamps are comparable.
   const existingRetrievedAt = getValidRetrievalTime(existingArticle);
   const candidateRetrievedAt = getValidRetrievalTime(candidateArticle);
+  // Earlier retrieval time wins because it usually represents the provider's primary record.
   if (
     existingRetrievedAt !== null &&
     candidateRetrievedAt !== null &&
@@ -333,6 +325,7 @@ export function areDuplicateArticles(firstArticle, secondArticle) {
   );
   const sameImage = Boolean(firstImage && firstImage === secondImage);
 
+  // Several weaker signals are combined below so one shared tag alone is not enough.
   // Similar headlines plus overlapping text usually identify syndicated copies.
   if (titleSimilarity >= 0.72 && contentSimilarity >= 0.35) {
     return true;
@@ -368,6 +361,7 @@ export function getArticleTags(article) {
   // Flatten nested labels, normalize them, and remove repeated or empty values.
   return [
     ...new Set(
+      // flatMap handles nested arrays; normalizeText makes equivalent labels match.
       tagFields.flatMap(flattenLabels).map(normalizeText).filter(Boolean),
     ),
   ];
@@ -402,8 +396,10 @@ function articleQuality(article) {
 
   // Reward core fields that improve a news card or help identify it in the cache.
   return (
+    // A title is especially useful for display and duplicate matching.
     (article.title ? 2 : 0) +
     textLength +
+    // URLs, images, tags, and authors add useful card or matching details.
     (article.url || article.link ? 1 : 0) +
     (article.imageUrl || article.image_url || article.media?.image_url
       ? 1.5
@@ -423,6 +419,7 @@ function canonicalizeUrl(value, ignoreQuery = false) {
   // Parse absolute HTTP URLs before comparing their host, path, and optional query.
   try {
     const url = new globalThis.URL(value);
+    // A www prefix, letter case, and trailing slash do not change page identity.
     const host = url.hostname.toLowerCase().replace(/^www\./, "");
     const path = url.pathname.toLowerCase().replace(/\/+$/, "");
 
@@ -431,6 +428,7 @@ function canonicalizeUrl(value, ignoreQuery = false) {
       ? []
       : [...url.searchParams.entries()]
           .filter(
+            // Drop known tracking keys but keep query values that may identify an article.
             ([name]) =>
               !/^utm_/i.test(name) &&
               !["fbclid", "gclid", "mc_cid", "mc_eid"].includes(
@@ -438,6 +436,7 @@ function canonicalizeUrl(value, ignoreQuery = false) {
               ),
           )
           .sort(
+            // Sort query pairs so different parameter order gives the same URL key.
             ([firstName, firstValue], [secondName, secondValue]) =>
               firstName.localeCompare(secondName) ||
               firstValue.localeCompare(secondValue),
@@ -461,7 +460,7 @@ function normalizeText(value) {
     return "";
   }
 
-  // Normalize diacritics and convert all remaining punctuation to spaces.
+  // Split accented letters, remove their marks, lowercase the text, and replace punctuation with spaces.
   return value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -489,6 +488,7 @@ function getTokens(value) {
   return new Set(
     normalized
       .split(" ")
+      // Single-character and common words are too weak to identify a story.
       .filter((word) => word.length > 1 && !ignoredWords.has(word)),
   );
 }
@@ -502,6 +502,7 @@ function setSimilarity(firstSet, secondSet) {
 
   // Count the tokens or labels shared by both article records.
   let sharedCount = 0;
+  // Count each shared token once because both inputs are sets.
   for (const value of firstSet) {
     if (secondSet.has(value)) {
       sharedCount += 1;
@@ -509,6 +510,7 @@ function setSimilarity(firstSet, secondSet) {
   }
 
   // The Dice coefficient tolerates small additions or removals between publishers.
+  // Divide by the total set sizes to produce a 0-to-1 Dice similarity score.
   return (2 * sharedCount) / (firstSet.size + secondSet.size);
 }
 
@@ -526,6 +528,7 @@ function flattenLabels(value) {
 
   // Extract only descriptive keys from objects, not IDs or arbitrary metadata.
   if (value && typeof value === "object") {
+    // Only these descriptive fields are meaningful across the supported API schemas.
     return ["name", "title", "slug", "type"].flatMap((key) =>
       flattenLabels(value[key]),
     );

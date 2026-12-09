@@ -10,6 +10,7 @@ export async function getNews() {
 
   // Normalize unique provider records into the shared shape used by page builders.
   const cache = {
+    // Convert each raw result while keeping the server timestamp for freshness checks.
     articles: newsData.results.map((article) => normalizeArticle(article)),
     retrievedAt,
   };
@@ -25,6 +26,7 @@ export function normalizeArticle(article) {
     article.pubDate,
     article.publishedAt,
   ].find(
+    // Accept only non-empty dates that the browser can turn into a real timestamp.
     (value) =>
       typeof value === "string" &&
       value.trim() &&
@@ -39,8 +41,10 @@ export function normalizeArticle(article) {
   const author = Array.isArray(creators)
     ? creators
         .map((creator) =>
+          // Author entries may be plain strings or objects with a name property.
           typeof creator === "string" ? creator : creator?.name,
         )
+        // Remove entries without a usable author name before joining the list.
         .filter(Boolean)
         .join(", ")
     : typeof creators === "string"
@@ -63,12 +67,14 @@ export function normalizeArticle(article) {
 
   // Keep identity and comparison metadata so future cache updates can deduplicate stories.
   return {
+    // Keep an empty ID when no provider ID exists; the shared article key can use other fields.
     id: article.id ?? "",
     provider: article.provider ?? source,
     duplicate: article.duplicate === true,
     author,
     title: article.title ?? "",
     content: content ?? "",
+    // Prefer a meta description, then a regular description, then summary or content.
     summary:
       article.meta_description ??
       article.description ??
@@ -77,6 +83,7 @@ export function normalizeArticle(article) {
       "",
     url: article.url ?? article.link ?? "",
     imageUrl:
+      // Check each known image field in precedence order and use an empty string if none exists.
       article.media?.image_url ?? article.image_url ?? article.urlToImage ?? "",
     source,
     tags: getArticleTags(article),
@@ -98,6 +105,7 @@ async function callNewsAPI() {
     const isLocalPage = ["localhost", "127.0.0.1"].includes(
       window.location.hostname,
     );
+    // Local Vite cannot reach the deployed server through the production same-origin URL.
     if (isLocalPage && !apiBaseUrl) {
       throw new Error(
         "Set VITE_API_BASE_URL in the root .env file to your Render service URL.",
@@ -111,6 +119,7 @@ async function callNewsAPI() {
     const response = await fetch(apiUrl, {
       headers: { Accept: "application/json" },
     });
+    // Parse the body before checking status so API error messages can be displayed.
     const data = await response.json();
 
     // Surface HTTP failures returned by the server.
@@ -134,6 +143,7 @@ async function callNewsAPI() {
     }
 
     // Report partial provider failures while still allowing available articles to render.
+    // These are warnings, not fatal errors, because the other source may have succeeded.
     for (const warning of data.warnings) {
       console.warn(`[brief-news] ${warning}`);
     }
@@ -142,6 +152,7 @@ async function callNewsAPI() {
     return data;
   } catch (error) {
     // Keep request and schema failures visible to the page's existing error handling.
+    // Rethrowing lets the caller decide how to show a failed news request.
     console.error("Could not retrieve deduplicated news:", error);
     throw error;
   }

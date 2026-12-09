@@ -38,12 +38,13 @@ export async function feedBuilder(mainElement) {
       }
     }
   }
-  // Build the feed section of the page using the cached news and the "Load More" flag.
+  // Build the feed section of the page using the cached news.
   buildMainHTML(mainElement, cachedNews, shouldOfferLoadMore);
   // Add filters to the feed section of the page.
   addFilter(mainElement, cachedNews);
 
   if (shouldOfferLoadMore) {
+    // If the user should be offered a "Load More" button, activate it and set up the event listener to fetch additional stories when clicked.
     activateLoadMoreButton(mainElement, getNews, updateCachedNews);
   }
 }
