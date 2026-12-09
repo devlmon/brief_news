@@ -28,23 +28,28 @@ export function howOldAreTheNews(cache, now = Date.now()) {
 
 export function saveNewsCache(cache, storage = window.localStorage) {
   // Saves the unified API data so builders can read it on the next visit.
+  // JSON converts the article objects into the string format localStorage can store.
   storage.setItem(NEWS_CACHE_KEY, JSON.stringify(cache));
 }
 
 export function getNewsCache(storage = window.localStorage) {
   // Returns the unified API data previously saved by saveNewsCache().
+  // JSON.parse(null) returns null, which signals that no cache has been saved yet.
   return JSON.parse(storage.getItem(NEWS_CACHE_KEY));
 }
 
 export function updateCachedNews(newCachedNews, storage = window.localStorage) {
   // Merges new news into the saved cache and updates its retrieval time.
   const previousCache = getNewsCache(storage);
+  // Keep the new and old arrays separate so mergeArticles can choose the desired ordering.
   const incomingArticles = newCachedNews.articles;
   const existingArticles = previousCache.articles;
 
   // Keep old fields, then let incoming fields replace matching values.
   const updatedCache = {
+    // Preserve cache metadata not present in the new response.
     ...previousCache,
+    // Use current response fields when they overlap older cache fields.
     ...newCachedNews,
     articles: mergeArticles(incomingArticles, existingArticles, false),
     // Keep the server's retrieval time as the cache freshness reference.
@@ -57,6 +62,7 @@ export function updateCachedNews(newCachedNews, storage = window.localStorage) {
 
 export function mergeArticles(incoming, existing, incomingFirst = true) {
   // Sort incoming articles by retrieval time before resolving duplicates.
+  // Invalid inputs become empty lists, preventing spread from failing on non-arrays.
   const orderedIncoming = sortByRetrievalDate(
     Array.isArray(incoming) ? incoming : [],
   );
@@ -71,29 +77,8 @@ export function mergeArticles(incoming, existing, incomingFirst = true) {
   return sortByRetrievalDate(deduplicateArticles(orderedArticles));
 }
 
-/** Refresh when there are no cached stories or the cache is at least one day old. */
-export function shouldRefreshNewsCache(cache, now = Date.now()) {
-  const hasArticles =
-    Array.isArray(cache?.articles) && cache.articles.length > 0;
-  return !hasArticles || howOldAreTheNews(cache, now) === "more-than-24";
-}
-
-/** Determines whether a cached feed should offer another paginated request. */
-export function shouldOfferLoadMore(cache, now = Date.now()) {
-  const hasNextPage =
-    cache?.pagination?.newsPage !== null &&
-    cache?.pagination?.newsPage !== undefined;
-  const hasNextOffset =
-    cache?.pagination?.spaceflightOffset !== null &&
-    cache?.pagination?.spaceflightOffset !== undefined;
-
-  return (
-    howOldAreTheNews(cache, now) === "more-than-1" &&
-    (hasNextPage || hasNextOffset)
-  );
-}
-
 // Sort stories from the most recently retrieved to the oldest.
 function sortByRetrievalDate(articles) {
+  // Share the same stable timestamp ordering used by the server response.
   return sortArticlesByRetrievalDate(articles);
 }

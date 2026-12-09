@@ -24,12 +24,17 @@ const MAX_ARTICLES_PER_SOURCE = 10;
 function normalizePersonalLabel(value) {
   // Ignore missing values and normalize casing and punctuation consistently.
   if (typeof value !== "string") return "";
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+  return (
+    value
+      // Break accented letters into base letters and marks so accents do not block a match.
+      .normalize("NFKD")
+      // Remove the separate accent marks left by Unicode normalization.
+      .replace(/[\u0300-\u036f]/g, "")
+      // Compare lowercase words and turn punctuation into spaces.
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()
+  );
 }
 
 /** Reads explicit category labels exactly as the Feed filter represents them. */
@@ -37,7 +42,9 @@ function getPersonalizedCategories(article) {
   // The API request returns only world news, so this category cannot personalize results.
   return new Set(
     getArticleTags(article)
+      // Apply the same cleanup to article tags and favorite tags.
       .map(normalizePersonalLabel)
+      // Ignore empty labels and "world", which every API result shares.
       .filter((category) => category && category !== "world"),
   );
 }
@@ -48,7 +55,9 @@ function getPersonalizedSource(article) {
   const provider = normalizePersonalLabel(article.provider);
   return (
     [article.source, article.source_name, article.source_id, article.news_site]
+      // Normalize each provider-specific field before checking it.
       .map(normalizePersonalLabel)
+      // Choose the first usable media label that is not just the provider name.
       .find((source) => source && source !== provider) || ""
   );
 }
@@ -73,12 +82,14 @@ export async function forYouBuilder(mainElement) {
 
   // Collect category and media-outlet labels from every saved favorite.
   const favoriteCategories = new Set(
+    // Collect categories from every favorite and combine them into one unique set.
     favoriteArticles.flatMap((article) => [
       ...getPersonalizedCategories(article),
     ]),
   );
   const favoriteSources = new Set(
     favoriteArticles
+      // Extract each favorite's media outlet and discard favorites without one.
       .map((article) => getPersonalizedSource(article))
       .filter(Boolean),
   );
@@ -116,8 +127,10 @@ export async function forYouBuilder(mainElement) {
 
   // Match by category or source, then cap each source while preserving feed order.
   const articleCountsBySource = new Map();
+  // filter keeps the original feed order and only returns stories that pass all checks.
   const personalizedArticles = articles.filter((article) => {
     const articleCategories = getPersonalizedCategories(article);
+    // A category matches when at least one of the article's labels is also a favorite label.
     const categoryMatches = [...articleCategories].some((category) =>
       favoriteCategories.has(category),
     );
@@ -131,15 +144,19 @@ export async function forYouBuilder(mainElement) {
       getPersonalizedSource(article) ||
       normalizePersonalLabel(article.provider) ||
       "unknown";
+    // Missing source metadata is grouped by provider; fully missing data shares one fallback.
     const sourceCount = articleCountsBySource.get(sourceKey) ?? 0;
+    // Reject the story before incrementing when this source has reached its limit.
     if (sourceCount >= MAX_ARTICLES_PER_SOURCE) return false;
 
+    // Count only accepted stories so each source receives up to the configured maximum.
     articleCountsBySource.set(sourceKey, sourceCount + 1);
     return true;
   });
 
   // Build cards with images and the current favorite state for each matching story.
   const articleCards = personalizedArticles
+    // Pass the saved favorites so the card's initial button state is accurate.
     .map((article) =>
       buildArticle(article, true, isNewsFavorite(article, favoriteArticles)),
     )
@@ -148,6 +165,7 @@ export async function forYouBuilder(mainElement) {
   // Render no-card and no-match states instead of an empty-looking news list.
   let pageStatus = "";
   if (personalizedArticles.length === 0) {
+    // Keep an empty news list understandable by explaining why it has no cards.
     pageStatus = `
       <p class="feed-empty" role="status">
         No news stories match the categories in your favorite stories.
@@ -186,8 +204,10 @@ export async function forYouBuilder(mainElement) {
 
   // Refresh this view after a favorite changes so category-based results stay current.
   if (!personalizedFavoriteContainers.has(mainElement)) {
+    // Remember this container so rerendering does not register duplicate listeners.
     personalizedFavoriteContainers.add(mainElement);
     mainElement.addEventListener("click", (event) => {
+      // Wait until the delegated favorite handler updates storage before rebuilding.
       if (event.target.closest(".like-button")) {
         setTimeout(() => forYouBuilder(mainElement), 0);
       }

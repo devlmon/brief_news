@@ -5,6 +5,7 @@ export const INTEREST_STORAGE_KEY = "brief-news-interest:v1";
 
 /** Returns the saved favorite articles from local storage. */
 export function getInterestNews(storage = window.localStorage) {
+  // Allow another storage implementation to be passed in tests or other callers.
   // Return an empty list when the user has not saved any favorites yet.
   const savedNews = storage.getItem(INTEREST_STORAGE_KEY);
   if (!savedNews) return [];
@@ -12,6 +13,7 @@ export function getInterestNews(storage = window.localStorage) {
   // Parse the saved JSON and reject invalid cache shapes instead of hiding corruption.
   const articles = JSON.parse(savedNews);
   if (!Array.isArray(articles)) {
+    // Fail visibly if saved data has the wrong shape instead of silently losing favorites.
     throw new TypeError("Saved favorite news must be an array.");
   }
 
@@ -22,6 +24,7 @@ export function getInterestNews(storage = window.localStorage) {
 export function isNewsFavorite(article, favorites = getInterestNews()) {
   // Compare stable article identities so equivalent objects match across pages.
   const articleKey = getArticleKey(article);
+  // One matching key is enough because saved favorites should contain one copy per story.
   return favorites.some((favorite) => getArticleKey(favorite) === articleKey);
 }
 
@@ -35,6 +38,7 @@ export function toggleInterestNews(article, storage = window.localStorage) {
   );
 
   // Remove an existing favorite or append a new one to the same saved list.
+  // An index of -1 means findIndex did not find this story.
   const isFavorite = favoriteIndex === -1;
   if (isFavorite) {
     favorites.push(article);
@@ -57,13 +61,16 @@ function getArticleKey(article) {
   // Prefer the canonical URL, then use provider IDs or text as a fallback.
   const articleUrl = article.url ?? article.link;
   if (typeof articleUrl === "string" && articleUrl.trim()) {
+    // URLs are the strongest available identity because titles can change.
     return `url:${articleUrl.trim()}`;
   }
 
   if (article.id !== undefined && article.id !== null && String(article.id)) {
+    // Include the ID only when it has a non-empty string representation.
     return `id:${String(article.id)}`;
   }
 
+  // Last resort: combine title and source so similarly named articles differ by outlet.
   const title = typeof article.title === "string" ? article.title.trim() : "";
   const source =
     typeof article.source === "string" ? article.source.trim() : "";

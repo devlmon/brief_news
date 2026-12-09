@@ -1,5 +1,10 @@
+# Installed packages are restored from the package manifest.
 node_modules/
+# Generated production files can be rebuilt with the project scripts.
 dist/
+# Finder metadata is not part of the application.
 .DS_Store
+# Keep local API credentials and settings out of version control.
 .env
+# Local API response data is generated during development.
 api-responses.json

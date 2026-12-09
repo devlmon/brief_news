@@ -14,12 +14,15 @@ export function activateLoadMoreButton(mainElement, getNews, updateCachedNews) {
   const loadMoreStatus = mainElement.querySelector(".feed-load-more-status");
 
   // Refresh when the user requests more news.
+  // Optional chaining means pages without a Load More button need no special case.
   loadMoreButton?.addEventListener("click", async () => {
+    // Disable repeat clicks while the network request and cache update are running.
     loadMoreButton.disabled = true;
     loadMoreButton.textContent = "Loading...";
     loadMoreStatus.textContent = "Updating news...";
 
     const newCachedNews = await getNews();
+    // Merge the new articles into storage before reloading the page to show them.
     updateCachedNews(newCachedNews);
     window.location.reload();
   });
@@ -27,6 +30,7 @@ export function activateLoadMoreButton(mainElement, getNews, updateCachedNews) {
 
 /** Escapes API-provided text before placing it inside HTML. */
 export function escapeHtml(value) {
+  // Map each HTML-sensitive character to text the browser will display instead of parse.
   const entities = {
     "&": "&amp;",
     "<": "&lt;",
@@ -37,16 +41,19 @@ export function escapeHtml(value) {
 
   return String(value ?? "").replace(
     /[&<>"']/g,
+    // The matched character is the lookup key for its safe HTML entity.
     (character) => entities[character],
   );
 }
 
 /** Allows only HTTP and HTTPS URLs from external data. */
 export function safeHttpUrl(value) {
+  // Non-text API values cannot be parsed as links.
   if (typeof value !== "string") return "";
 
   try {
     const url = new URL(value);
+    // Refuse script and other non-web protocols, then escape the accepted URL for HTML.
     return url.protocol === "http:" || url.protocol === "https:"
       ? escapeHtml(url.href)
       : "";
@@ -57,8 +64,10 @@ export function safeHttpUrl(value) {
 
 /** Formats an API timestamp as an English date in UTC. */
 export function formatDate(value) {
+  // Avoid displaying "Invalid Date" for missing or unparseable provider values.
   if (!value || Number.isNaN(Date.parse(value))) return "";
 
+  // Format consistently for all users instead of using their local time zone.
   return new Intl.DateTimeFormat("en-US", {
     dateStyle: "long",
     timeZone: "UTC",
@@ -77,6 +86,7 @@ export function buildMainHTML(mainElement, cachedNews, shouldOfferLoadMore) {
   // Convert every article into its card markup, then combine the cards into one string.
   // Pass only the article so map's index does not override the image option.
   const articleCards = articles
+    // Pass the article as one argument so map's second argument (its index) is not used.
     .map((article) =>
       buildArticle(article, true, isNewsFavorite(article, favoriteArticles)),
     )
@@ -115,14 +125,17 @@ export function buildMainHTML(mainElement, cachedNews, shouldOfferLoadMore) {
 export function activateFavoriteButtons(mainElement) {
   // Avoid attaching another listener when the user navigates between page builders.
   if (favoriteButtonContainers.has(mainElement)) return;
+  // A WeakSet avoids keeping removed page containers alive in memory.
   favoriteButtonContainers.add(mainElement);
 
   // Handle clicks on each card's favorite button, including clicks on its icon.
   mainElement.addEventListener("click", (event) => {
+    // closest() also catches clicks on the SVG inside the button.
     const button = event.target.closest(".like-button");
     if (!button || !mainElement.contains(button)) return;
 
     // Restore the article object and toggle its saved state in local storage.
+    // The JSON string was attached to this button when its article card was rendered.
     const article = JSON.parse(button.dataset.article);
     const isFavorite = toggleInterestNews(article);
 
@@ -168,11 +181,13 @@ export function buildArticle(
   );
 
   // Make the title a link when the article has a safe URL.
+  // Open external article pages separately and prevent access to this page's window.
   const linkedTitle = articleUrl
     ? `<a href="${articleUrl}" target="_blank" rel="noopener noreferrer">${title}</a>`
     : title;
 
   // Display the article image, or an accessible illustration when no image is available.
+  // Lazy loading defers downloading the image until it approaches the screen.
   const image = showImage
     ? imageUrl
       ? `<div class="news-image"><img src="${imageUrl}" alt="${title}" loading="lazy" /></div>`
@@ -189,6 +204,7 @@ export function buildArticle(
     : "";
 
   // Keep the article data on its favorite button so toggling works on either page.
+  // Escape the serialized value because it will be inserted into an HTML attribute.
   const serializedArticle = escapeHtml(JSON.stringify(article));
 
   // Return the complete article card with its details and current favorite state.
