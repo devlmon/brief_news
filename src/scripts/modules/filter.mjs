@@ -186,17 +186,42 @@ export function addFilter(mainElement, cachedNews) {
   dialog.append(closeButton, heading, groups, actions);
   mainElement.append(openButton, dialog);
 
+  // Keep the empty-state element available so it can be added or removed as filters change.
+  let emptyMessage = null;
+  const newsList = mainElement.querySelector(".news-list");
+
   const applyFilters = () => {
     const selectedFilters = getSelectedFilters(dialog);
+    // Only show the filtered empty state when at least one filter is selected.
+    const hasActiveFilters = [...selectedFilters.values()].some(
+      (selected) => selected.size > 0,
+    );
+    let matchingArticleCount = 0;
+
     // Pair each card with its cached article and hide non-matching cards in place.
     // The shared index is valid because cards were rendered in cache order.
     articleCards.forEach((card, index) => {
       const articleData = getArticleFilterData(articles[index] ?? {});
-      card.classList.toggle(
-        "hide",
-        !matchesFilters(articleData, selectedFilters),
-      );
+      const matches = matchesFilters(articleData, selectedFilters);
+      card.classList.toggle("hide", !matches);
+      if (matches) matchingArticleCount += 1;
     });
+
+    // Show an accessible message for an empty filtered result without disabling the controls.
+    if (hasActiveFilters && matchingArticleCount === 0) {
+      if (!emptyMessage) {
+        emptyMessage = document.createElement("p");
+        emptyMessage.className = "feed-empty";
+        emptyMessage.setAttribute("role", "status");
+        emptyMessage.textContent =
+          "No news is available for the selected filters.";
+        newsList.append(emptyMessage);
+      }
+    } else if (emptyMessage) {
+      // Remove the message as soon as the current filters produce visible articles.
+      emptyMessage.remove();
+      emptyMessage = null;
+    }
   };
 
   // The native dialog supports keyboard dismissal; clicking its backdrop also closes it.

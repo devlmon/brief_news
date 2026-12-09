@@ -6,6 +6,44 @@ import {
 
 // Track initialized containers so page navigation never adds duplicate handlers.
 const favoriteButtonContainers = new WeakSet();
+const imageFallbackContainers = new WeakSet();
+
+function imagePlaceholderSvg() {
+  return `
+    <svg viewBox="0 0 640 300" aria-hidden="true">
+      <rect width="640" height="300" fill="#dce8f4" />
+      <circle cx="485" cy="82" r="42" fill="#f3c969" />
+      <path d="M0 235 156 112l103 93 111-126 270 221H0z" fill="#6290c3" />
+      <path d="m0 264 190-94 133 65 124-103 193 111v57H0z" fill="#453f78" />
+    </svg>
+  `;
+}
+
+/** Replaces failed remote article images with an accessible illustration. */
+export function imageFallBack(mainElement) {
+  if (imageFallbackContainers.has(mainElement)) return;
+  imageFallbackContainers.add(mainElement);
+
+  // Catch image load errors during capture because image error events do not bubble.
+  mainElement.addEventListener(
+    "error",
+    (event) => {
+      const image = event.target;
+      if (
+        !(image instanceof HTMLImageElement) ||
+        !image.closest(".news-image")
+      ) {
+        return;
+      }
+
+      const container = image.closest(".news-image");
+      container.setAttribute("role", "img");
+      container.setAttribute("aria-label", `Image unavailable: ${image.alt}`);
+      container.innerHTML = imagePlaceholderSvg();
+    },
+    true,
+  );
+}
 
 /** Adds the refresh handler to the feed's Load More button. */
 export function activateLoadMoreButton(mainElement, getNews, updateCachedNews) {
@@ -193,12 +231,7 @@ export function buildArticle(
       ? `<div class="news-image"><img src="${imageUrl}" alt="${title}" loading="lazy" /></div>`
       : `
       <div class="news-image" role="img" aria-label="Illustration: ${title}">
-        <svg viewBox="0 0 640 300" aria-hidden="true">
-          <rect width="640" height="300" fill="#dce8f4" />
-          <circle cx="485" cy="82" r="42" fill="#f3c969" />
-          <path d="M0 235 156 112l103 93 111-126 270 221H0z" fill="#6290c3" />
-          <path d="m0 264 190-94 133 65 124-103 193 111v57H0z" fill="#453f78" />
-        </svg>
+        ${imagePlaceholderSvg()}
       </div>
     `
     : "";
