@@ -186,6 +186,10 @@ export function addFilter(mainElement, cachedNews) {
   dialog.append(closeButton, heading, groups, actions);
   mainElement.append(openButton, dialog);
 
+  // Keep the empty-state element available so it can be added or removed as filters change.
+  let emptyMessage = null;
+  const newsList = mainElement.querySelector(".news-list");
+
   const applyFilters = () => {
     const selectedFilters = getSelectedFilters(dialog);
     // Only show the filtered empty state when at least one filter is selected.
@@ -203,20 +207,20 @@ export function addFilter(mainElement, cachedNews) {
       if (matches) matchingArticleCount += 1;
     });
 
-    // Remove the filter controls and announce the empty result when no article matches.
+    // Show an accessible message for an empty filtered result without disabling the controls.
     if (hasActiveFilters && matchingArticleCount === 0) {
-      const newsList = mainElement.querySelector(".news-list");
-      const emptyMessage = document.createElement("p");
-      emptyMessage.className = "feed-empty";
-      emptyMessage.setAttribute("role", "status");
-      emptyMessage.textContent =
-        "No news is available for the selected filters.";
-
-      // Close an open dialog before removing both filter controls from the page.
-      if (dialog.open) dialog.close();
-      openButton.remove();
-      dialog.remove();
-      newsList.append(emptyMessage);
+      if (!emptyMessage) {
+        emptyMessage = document.createElement("p");
+        emptyMessage.className = "feed-empty";
+        emptyMessage.setAttribute("role", "status");
+        emptyMessage.textContent =
+          "No news is available for the selected filters.";
+        newsList.append(emptyMessage);
+      }
+    } else if (emptyMessage) {
+      // Remove the message as soon as the current filters produce visible articles.
+      emptyMessage.remove();
+      emptyMessage = null;
     }
   };
 
