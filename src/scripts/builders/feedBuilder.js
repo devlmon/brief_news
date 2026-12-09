@@ -6,7 +6,11 @@ import {
   saveNewsCache,
   updateCachedNews,
 } from "../modules/newsCache.mjs";
-import { activateLoadMoreButton, buildMainHTML } from "../utils.mjs";
+import {
+  activateLoadMoreButton,
+  buildMainHTML,
+  imageFallBack,
+} from "../utils.mjs";
 
 export async function feedBuilder(mainElement) {
   // Here is building the feed section of the page. It will use cached news if available,
@@ -40,6 +44,7 @@ export async function feedBuilder(mainElement) {
   }
   // Build the feed section of the page using the cached news.
   buildMainHTML(mainElement, cachedNews, shouldOfferLoadMore);
+  imageFallBack(mainElement);
   // Add filters to the feed section of the page.
   addFilter(mainElement, cachedNews);
 

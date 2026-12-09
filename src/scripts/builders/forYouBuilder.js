@@ -14,6 +14,7 @@ import {
   activateFavoriteButtons,
   activateLoadMoreButton,
   buildArticle,
+  imageFallBack,
 } from "../utils.mjs";
 
 // Track containers that already listen for favorite changes within this builder.
@@ -198,6 +199,8 @@ export async function forYouBuilder(mainElement) {
       ${loadMoreButton}
     </section>
   `;
+
+  imageFallBack(mainElement);
 
   // Enable favorite toggles from the personalized cards.
   activateFavoriteButtons(mainElement);
