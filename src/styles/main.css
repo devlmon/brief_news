@@ -293,6 +293,15 @@ a {
   box-shadow: var(--shadow-raised);
 }
 
+.load-more-button:not(:disabled):hover,
+.load-more-button:not(:disabled):focus-visible {
+  animation: load-more-wiggle 360ms ease-in-out;
+}
+
+.load-more-button:not(:disabled):active {
+  animation: load-more-press 220ms ease-in-out;
+}
+
 .feed-page.has-load-more {
   padding-bottom: 5rem;
 }
@@ -325,7 +334,14 @@ a {
 }
 
 .news-filter-button:hover,
-.news-filter-button:focus-visible,
+.news-filter-button:focus-visible {
+  animation: control-wiggle 360ms ease-in-out;
+}
+
+.news-filter-button:active {
+  animation: control-press 220ms ease-in-out;
+}
+
 .load-more-button:hover,
 .load-more-button:focus-visible {
   background: var(--primary-deep);
@@ -544,6 +560,29 @@ a {
   }
   50% {
     transform: scale(0.9);
+  }
+}
+
+@keyframes load-more-wiggle {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  25% {
+    rotate: -4deg;
+  }
+  75% {
+    rotate: 4deg;
+  }
+}
+
+@keyframes load-more-press {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 0.94;
   }
 }
 
