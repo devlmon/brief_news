@@ -20,21 +20,46 @@ Planned screens: **Feed**, **For You**, and **News of Interest**.
 
 ## Modules
 
-- **News Feed:** display stories and manage feed interactions.
-- **News Search:** retrieve stories according to selected filters.
-- **News of Interest:** save and manage favorites.
-- **Personalized News:** find stories related to the reader's interests.
-- **Shared Tools:** reusable functionality for other modules.
+- **News Feed:** displays cached stories, supports favorites, and offers feed updates.
+- **Feed Filters:** filters the loaded feed by media outlet, date, and category; it
+  does not send a separate search request. An empty-result message appears when
+  no stories match, while the filter controls remain available.
+- **News of Interest:** displays saved favorite stories and lets readers remove
+  them from favorites.
+- **News for You:** recommends cached stories matching the categories or
+  media outlets of saved favorites.
+- **News API:** the server fetches NewsData.io and Spaceflight News API data,
+  normalizes and deduplicates results, and returns partial results if the
+  Spaceflight API is unavailable.
+- **Browser Storage:** keeps the feed cache and saved favorites in local storage.
+- **Shared Tools:** provides article rendering, safe links, date formatting,
+  image fallbacks, and shared page elements.
 
 ## Script organization
 
-- `src/scripts/main.js` injects the shared header and footer, then calls the page builder.
-- `src/scripts/builders/mainBuilder.js` selects the builder for the current section.
-- `src/scripts/builders/feedBuilder.js` builds the feed and manages its loading behavior.
-- `src/scripts/builders/forYouBuilder.js` and `interestBuilder.js` show placeholders.
-- `src/scripts/modules/newsCache.mjs` reads and stores feed data and checks its age.
-- `src/scripts/modules/getNews.mjs` requests and combines NewsData.io and Spaceflight articles.
-- `src/scripts/utils.mjs` renders feed articles and provides shared formatting and safety helpers.
+- `src/scripts/main.js` reads the requested section, injects the shared header
+  and footer, and starts the page builder.
+- `src/scripts/builders/mainBuilder.js` selects the builder for the current
+  section.
+- `src/scripts/builders/feedBuilder.js` loads or refreshes cached stories,
+  renders the Feed, and adds its filters.
+- `src/scripts/builders/forYouBuilder.js` builds recommendations from favorite
+  categories and media outlets.
+- `src/scripts/builders/interestBuilder.js` renders and manages saved favorites.
+- `src/scripts/modules/filter.mjs` creates the Feed filter dialog and applies
+  selected filters to the rendered articles.
+- `src/scripts/modules/getNews.mjs` requests the combined `/api/news` response
+  and normalizes its articles for the client.
+- `src/scripts/modules/newsCache.mjs` reads, updates, and checks the age of the
+  feed cache in local storage.
+- `src/scripts/modules/interestStorage.mjs` stores and retrieves favorites in
+  local storage.
+- `src/scripts/modules/articleOrganization.mjs` normalizes article metadata,
+  sorts stories, and identifies duplicates.
+- `src/scripts/utils.mjs` renders article cards and provides shared formatting,
+  URL-safety, favorite, and image-fallback helpers.
+- `src/scripts/modules/header.mjs` and `footer.mjs` render shared page elements.
+- `server.mjs` provides `/api/news` and serves the production build.
 
 ## Visual identity
 
@@ -64,3 +89,7 @@ schedule.
 ## Project planning
 
 [View the project plan on Trello](https://trello.com/b/3jQhW9HQ/wdd-330-final-project-team-04).
+
+## Web Page
+
+[Render](https://brief-news-app.onrender.com/).
