@@ -4,6 +4,7 @@
   --secondary: #6290c3;
   --neutral: #eff6e0;
   --primary-deep: #3e396c;
+  --nav-hover: #302b5a;
   --font-body: "Inter Tight", sans-serif;
   --font-heading: Inter, sans-serif;
   --text-small: 0.875rem;
@@ -105,6 +106,7 @@
 
 .nav-link:hover,
 .nav-link:focus-visible {
+  background: var(--nav-hover);
   animation: nav-wiggle 360ms ease-in-out;
 }
 

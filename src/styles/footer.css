@@ -3,6 +3,7 @@
   --primary: #453f78;
   --secondary: #6290c3;
   --neutral: #eff6e0;
+  --primary-deep: #3e396c;
   --font-body: "Inter Tight", sans-serif;
   --text-small: 0.875rem;
   --text-base: 1rem;
@@ -45,13 +46,17 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.5rem;
   color: inherit;
   text-decoration: none;
   transform-origin: center;
+  transition: background-color 180ms ease;
 }
 
 .social-links a:hover,
 .social-links a:focus-visible {
+  background: var(--primary-deep);
   text-decoration: underline;
   animation: social-wiggle 360ms ease-in-out;
 }

@@ -335,6 +335,7 @@ a {
 
 .news-filter-button:hover,
 .news-filter-button:focus-visible {
+  background: var(--primary-deep);
   animation: control-wiggle 360ms ease-in-out;
 }
 
